@@ -124,7 +124,7 @@ svg{width:100%;height:auto;display:block}
 #cmpTable thead th:first-child{position:sticky;left:0;z-index:3}
 #psel{display:none}
 @media (max-width:640px){
-  #pchips{display:none} #psel{display:block;flex:1 1 100%}
+  #pchips{display:none}#pgroups{display:none} #psel{display:block;flex:1 1 100%}
   header p{display:none}
   #pmap{height:62vh!important;min-height:340px}
   .wrap{padding:12px 12px 32px;gap:12px}
@@ -164,7 +164,7 @@ svg{width:100%;height:auto;display:block}
 .pcard h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:14px 0 2px}
 @media (prefers-reduced-motion: reduce){.q{transition:none}}
 </style>
-<style>.dpebar{display:flex;height:18px;border-radius:4px;overflow:hidden;margin:4px 0 2px;font-size:11px;font-weight:700}.dpebar i{display:grid;place-items:center;color:#1d2421;font-style:normal;min-width:0}.lnk{font-size:13px}.warn{color:#b25a1f}</style>
+<style>.dpebar{display:flex;height:18px;border-radius:4px;overflow:hidden;margin:4px 0 2px;font-size:11px;font-weight:700}.dpebar i{display:grid;place-items:center;color:#1d2421;font-style:normal;min-width:0}.lnk{font-size:13px}#view-parcelles,#view-quartiers{display:grid;gap:16px}#view-parcelles[hidden],#view-quartiers[hidden]{display:none}@media(max-width:820px){#view-parcelles,#view-quartiers{gap:12px}}.gtabs{display:flex;flex-wrap:wrap;gap:4px;width:100%;border-bottom:1px solid var(--line);padding-bottom:8px}.gtab{font:600 14px var(--font-display,inherit);padding:7px 14px;border-radius:8px;border:1px solid transparent;background:none;color:var(--muted);cursor:pointer}.gtab:hover{color:var(--text,inherit);border-color:var(--line)}.gtab[aria-selected="true"]{background:var(--accent);color:var(--surface)}.warn{color:#b25a1f}</style>
 </head>
 <body>
 <div class="wrap">
@@ -185,6 +185,7 @@ svg{width:100%;height:auto;display:block}
       <ul id="qres" role="listbox" hidden></ul>
     </div>
     <div class="controls" role="group" aria-label="Choix de la couche parcellaire">
+      <div class="gtabs" id="pgroups" role="tablist" aria-label="Thèmes"></div>
       <div class="chips" id="pchips"></div>
       <select id="psel" aria-label="Carte à afficher"></select>
       <label class="toggle"><input type="checkbox" id="streets" checked> Noms des rues</label>
@@ -258,6 +259,9 @@ const D={"feats":[{"code":0,"nom":"Kable Nord","ic":"674820501","typ":"A","v":{"
 const fmt=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});
 const fmt0=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:0});
 const cls=['--c1','--c2','--c3','--c4','--c5'];
+const RAMP={Logement:['#eef3fb','#bcd0ec','#7ea6d6','#4874b3','#244a85'],'Bâti':['#f6efe6','#e6c9a3','#cf9c63','#a96a35','#6e3f1c'],'Ménages':['#f3eef8','#d4c3e6','#ab92cf','#7b62ad','#4b357f'],
+ 'Mobilité':['#edf7e6','#b5e0b7','#69bfae','#2b8e9c','#1b4f7a'],'Énergie':['#fdf3e1','#f6d08f','#eea24f','#d06b2a','#8f3b17'],'Revenus':['#eaf5ec','#b2dbb7','#6cb67f','#2f8a52','#13562f'],'DPE':['#fbeceb','#f1b9b3','#e2807a','#c34a4a','#7f2229']};
+const rampOf=k=>RAMP[byK[k].t]||cls.map(css);
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const byK=Object.fromEntries(D.ind.map(i=>[i.k,i]));
 let cur=null, sel=D.feats[0].code;
@@ -314,12 +318,12 @@ function setInd(k){
   document.getElementById('m-map').innerHTML=`${I.u?('Unité : '+I.u+' · '):''}Année : <span class="${isOld(I.y)?'old':''}">${I.y}</span>`;
   const vals=D.feats.map(f=>f.v[k]).filter(v=>!nil(v)).map(Number);
   const br=breaks(vals);
-  const colorOf=v=>{if(nil(v))return css('--nodata');let i=0;while(i<br.length&&+v>br[i])i++;return css(cls[i]);};
+  const RP=rampOf(k);const colorOf=v=>{if(nil(v))return css('--nodata');let i=0;while(i<br.length&&+v>br[i])i++;return RP[i];};
   D.feats.forEach(f=>{const s=shapes[f.code];s.p.style.fill=colorOf(f.v[k]);s.t.textContent=`${f.nom} : ${fv(f.v[k],I.u)}`;s.p.setAttribute('aria-label',`${f.nom} : ${fv(f.v[k],I.u)}`);});
   const lg=document.getElementById('legend');lg.innerHTML='';
   if(vals.length){const mn=Math.min(...vals),mx=Math.max(...vals);const edges=[mn,...br,mx];
     for(let i=0;i<5;i++){if(i>0&&edges[i]===edges[i+1]&&edges[i]===edges[i-1])continue;
-      const sp=document.createElement('span');sp.innerHTML=`<i class="sw" style="background:${css(cls[i])}"></i>${fv(edges[i],'')} – ${fv(edges[i+1],'')}`;lg.appendChild(sp);}}
+      const sp=document.createElement('span');sp.innerHTML=`<i class="sw" style="background:${RP[i]}"></i>${fv(edges[i],'')} – ${fv(edges[i+1],'')}`;lg.appendChild(sp);}}
   const nd=D.feats.length-vals.length;
   if(nd){const sp=document.createElement('span');sp.innerHTML=`<i class="sw" style="background:${css('--nodata')}"></i>pas de donnée (${nd})`;lg.appendChild(sp);}
   const rk=document.getElementById('rank');rk.innerHTML='';
@@ -389,6 +393,7 @@ const NAP={'23':['jaune','nappe non débordante : en crue centennale la nappe re
 const NAC=['#e9ece8','#efe39a','#e2c85a','#7fbf7a','#3f8f5a'];
 const PLUC={U:'#e8b48a',AUc:'#e7d27a',AUs:'#efe7b8',A:'#c9dd8a',N:'#7fb77e',PSMV:'#b07aa1'};
 const PLUL={U:'urbaine (U)',AUc:'à urbaniser (AUc)',AUs:'à urbaniser plus tard (AUs)',A:'agricole (A)',N:'naturelle (N)',PSMV:'plan de sauvegarde (PSMV)'};
+const HT=[[0,'#efe9f3'],[6,'#d6c8e6'],[10,'#b8a3d6'],[15,'#9479c0'],[20,'#6a52a3'],[30,'#3f2f78']];
 const DIST=[[0,'#2f8a4c'],[50,'#7fbf6a'],[100,'#d9d36a'],[200,'#e89a4c'],[400,'#c2473a']];
 const NV=[[0,'#f3efe2'],[18000,'#e0e3c0'],[22000,'#a9cf9a'],[26000,'#5fa38a'],[30000,'#2f7f73'],[35000,'#14555a']];
 const PCT=[[0,'#f3efe2'],[20,'#dfe7c7'],[40,'#a9cf9a'],[60,'#5fa38a'],[80,'#2f7f73']];
@@ -399,35 +404,36 @@ const pluT=o=>{const z=g(o,'plu');return z===null?'PSMV':M.plu[z][2];};
 const solK=o=>g(o,'sis')!==null?3:(g(o,'casias')?2:(g(o,'cas50')>0?1:0));
 const SOLC=['#e9ece8','#f1cf6b','#e07b39','#7a2f2f'],SOLL=['aucun site recensé à moins de 50 m','ancien site industriel (CASIAS) à moins de 50 m','ancien site industriel (CASIAS) sur la parcelle','secteur d’information sur les sols (SIS)'];
 const PL=[
+ {id:'nv',grp:'Voisinage',n:'Niveau de vie',d:'Niveau de vie moyen par habitant du carreau de 200 m — INSEE Filosofi 2021',v:o=>car(o,1),col:v=>ncls(v,NV),leg:()=>numLegend(NV,'€/an')},
+ {id:'pr',grp:'Voisinage',n:'Ménages propriétaires',d:'Part des ménages propriétaires de leur logement, carreau de 200 m — INSEE Filosofi 2021',v:o=>car(o,2),col:v=>ncls(v,PCT),leg:()=>numLegend(PCT,'%')},
+ {id:'ls',grp:'Voisinage',n:'Logements sociaux',d:'Part des logements sociaux, carreau de 200 m — INSEE Filosofi 2021',v:o=>car(o,3),col:v=>ncls(v,SOC),leg:()=>numLegend(SOC,'%')},
+ {id:'ef',grp:'Voisinage',n:'Enfants de 0 à 10 ans',d:'Part des 0–10 ans dans la population, carreau de 200 m — INSEE Filosofi 2021',v:o=>car(o,5),col:v=>ncls(v,ENF),leg:()=>numLegend(ENF,'%')},
+ {id:'lg',grp:'Urbanisme',n:'Logements',d:'Nombre de logements des bâtiments de la parcelle — BD TOPO (IGN), indicatif',v:o=>g(o,'log'),col:v=>v===0?'#f1ece0':ncls(v,LG),leg:()=>[['#f1ece0','aucun (non résidentiel)'],['#e3eaf5','1'],['#b9cbe8','2–4'],['#85a3d4','5–9'],['#5579b8','10–29'],['#2d4f8e','30 et plus']]},
+ {id:'et',grp:'Urbanisme',n:'Étages',d:'Nombre d’étages du plus haut bâtiment de la parcelle — BD TOPO (IGN)',v:o=>g(o,'etg'),col:v=>ncls(v,ETG),leg:()=>[[ETG[0][1],'1'],[ETG[1][1],'2'],[ETG[2][1],'3'],[ETG[3][1],'4–5'],[ETG[4][1],'6–8'],[ETG[5][1],'9 et plus']]},
+{id:'ht',grp:'Urbanisme',n:'Hauteur',d:'Hauteur du plus haut bâtiment de la parcelle, en mètres — BD TOPO (IGN)',v:o=>g(o,'haut'),col:v=>ncls(v,HT),leg:()=>numLegend(HT,'m')},
+ {id:'an',grp:'Urbanisme',n:'Année de construction',d:'Année du plus ancien bâtiment de la parcelle — BD TOPO (IGN), indicative',v:o=>g(o,'annee'),col:v=>ncls(v,YR),leg:()=>YR.map(([t,c],i)=>[c,YRL[i]])},
+ {id:'oj',grp:'Urbanisme',n:'Orientation du jardin',d:'Direction de l’espace non bâti (jardin, cour) vu depuis le bâti',v:o=>g(o,'jard'),col:v=>v===null?null:ORIC[v],leg:()=>ORI.map((x,i)=>[ORIC[i],ORIL[i]])},
+ {id:'em',grp:'Urbanisme',n:'Emprise bâtie',d:'Part de la parcelle couverte par des bâtiments',v:o=>g(o,'emp'),col:v=>ncls(v,EMP),leg:()=>numLegend(EMP,'%')},
+ {id:'li',grp:'Urbanisme',n:'Espace non bâti',d:'Surface de la parcelle sans bâtiment (jardin, cour, allée)',v:o=>g(o,'libre'),col:v=>ncls(v,LIB),leg:()=>numLegend(LIB,'m²')},
+ {id:'fa',grp:'Urbanisme',n:'Largeur sur rue',d:'Longueur de limite de la parcelle donnant sur l’espace public (rue, place, quai)',v:o=>g(o,'fac'),col:v=>v?ncls(v,FAC):'#f4f1ea',leg:()=>[['#f4f1ea','pas d’accès direct'],...numLegend(FAC,'m').slice(1)]},
+ {id:'ag',grp:'Urbanisme',n:'Parcelles d’angle',d:'Parcelle bordée par l’espace public sur deux côtés formant un angle',v:o=>g(o,'angle'),col:v=>v===1?'#c9485b':(v===0?'#d9ddd8':null),leg:()=>[['#c9485b','angle'],['#d9ddd8','pas d’angle']]},
+ {id:'pz',grp:'Urbanisme',n:'Zone du PLUi',d:'Type de zone du plan local d’urbanisme intercommunal — la fiche donne la zone exacte',v:o=>pluT(o),col:v=>PLUC[v],leg:()=>Object.keys(PLUC).map(k=>[PLUC[k],PLUL[k]])},
+ {id:'mh',grp:'Urbanisme',n:'Monuments historiques',d:'Monument classé ou inscrit, ou périmètre des abords (avis de l’architecte des Bâtiments de France)',v:o=>g(o,'mh'),col:v=>['#e9ece8','#e3a9b9','#8e2c48'][v],leg:()=>[['#e9ece8','hors protection'],['#e3a9b9','abords d’un monument'],['#8e2c48','monument historique']]},
+ {id:'dp',grp:'Énergie',n:'DPE (étiquette médiane)',d:'Étiquette énergie médiane des DPE de logements de la parcelle, 2021–2026 — ADEME',v:o=>dpeMed(g(o,'dpe')),col:v=>v===null?null:DPEC[v],leg:()=>[...LET].map((l,i)=>[DPEC[i],l])},
+ {id:'in',grp:'Risques',n:'Inondation (débordement)',d:'Zone du PPRI la plus contraignante qui touche la parcelle — Eurométropole',v:o=>{const z=g(o,'inon');return z?INON[z][2]:0;},col:v=>INC[v],leg:()=>[[INC[0],'hors zone'],[INC[1],'bleu clair (aléa faible, urbanisé)'],[INC[2],'rouge clair'],[INC[3],'bleu foncé hachurée (centre, aléa fort)'],[INC[4],'orange (aléa fort)'],[INC[5],'rouge foncé'],[INC[6],'zone de sécurité (digue)']]},
+ {id:'np',grp:'Risques',n:'Remontée de nappe',d:'Zone de remontée de nappe du PPRI — Eurométropole',v:o=>{const z=g(o,'nappe');return z?NAP[z][2]:0;},col:v=>NAC[v],leg:()=>[[NAC[0],'hors zone'],[NAC[1],'jaune : non débordante'],[NAC[2],'jaune clair'],[NAC[3],'verte : débordante'],[NAC[4],'vert clair']]},
+ {id:'so',grp:'Risques',n:'Sols pollués',d:'Anciens sites industriels (CASIAS) et secteurs d’information sur les sols (SIS) — Géorisques',v:o=>solK(o),col:v=>SOLC[v],leg:()=>SOLC.map((c,i)=>[c,SOLL[i]])},
  {id:'jr',grp:'Bruit',n:'Jour, côté rue',d:'Lden (24 h), route et fer — classe la plus bruyante qui touche la parcelle',v:o=>g(o,'jmax'),col:v=>ncls(v,NOISE)},
  {id:'jc',grp:'Bruit',n:'Jour, côté calme',d:'Lden (24 h), route et fer — classe la moins bruyante qui touche la parcelle',v:o=>g(o,'jmin'),col:v=>ncls(v,NOISE)},
  {id:'nr',grp:'Bruit',n:'Nuit, côté rue',d:'Ln (22 h–6 h), route et fer — classe la plus bruyante',v:o=>g(o,'nmax'),col:v=>ncls(v,NOISE)},
  {id:'nc',grp:'Bruit',n:'Nuit, côté calme',d:'Ln (22 h–6 h), route et fer — classe la moins bruyante',v:o=>g(o,'nmin'),col:v=>ncls(v,NOISE)},
  {id:'ec',grp:'Bruit',n:'Écart rue / calme',d:'Différence en dB entre le côté rue et le côté calme, le jour',v:o=>{const a=g(o,'jmax'),b=g(o,'jmin');return a===null?null:(mid(a)-mid(b));},col:v=>ncls(v,ECART),leg:()=>ECART.map(([t,c],i)=>[c,ECART[i+1]?`${t}–${ECART[i+1][0]-5} dB`:`≥ ${t} dB`])},
  {id:'fe',grp:'Bruit',n:'Fer et tram, jour',d:'Lden (24 h) du seul bruit ferroviaire (trains et tram) — classe la plus bruyante',v:o=>g(o,'fl'),col:v=>ncls(v,NOISE)},
- {id:'lg',grp:'Bâti',n:'Logements',d:'Nombre de logements des bâtiments de la parcelle — BD TOPO (IGN), indicatif',v:o=>g(o,'log'),col:v=>v===0?'#f1ece0':ncls(v,LG),leg:()=>[['#f1ece0','aucun (non résidentiel)'],['#e3eaf5','1'],['#b9cbe8','2–4'],['#85a3d4','5–9'],['#5579b8','10–29'],['#2d4f8e','30 et plus']]},
- {id:'et',grp:'Bâti',n:'Étages',d:'Nombre d’étages du plus haut bâtiment de la parcelle — BD TOPO (IGN)',v:o=>g(o,'etg'),col:v=>ncls(v,ETG),leg:()=>[[ETG[0][1],'1'],[ETG[1][1],'2'],[ETG[2][1],'3'],[ETG[3][1],'4–5'],[ETG[4][1],'6–8'],[ETG[5][1],'9 et plus']]},
- {id:'an',grp:'Bâti',n:'Année de construction',d:'Année du plus ancien bâtiment de la parcelle — BD TOPO (IGN), indicative',v:o=>g(o,'annee'),col:v=>ncls(v,YR),leg:()=>YR.map(([t,c],i)=>[c,YRL[i]])},
- {id:'oj',grp:'Bâti',n:'Orientation du jardin',d:'Direction de l’espace non bâti (jardin, cour) vu depuis le bâti',v:o=>g(o,'jard'),col:v=>v===null?null:ORIC[v],leg:()=>ORI.map((x,i)=>[ORIC[i],ORIL[i]])},
- {id:'em',grp:'Bâti',n:'Emprise bâtie',d:'Part de la parcelle couverte par des bâtiments',v:o=>g(o,'emp'),col:v=>ncls(v,EMP),leg:()=>numLegend(EMP,'%')},
- {id:'li',grp:'Bâti',n:'Espace non bâti',d:'Surface de la parcelle sans bâtiment (jardin, cour, allée)',v:o=>g(o,'libre'),col:v=>ncls(v,LIB),leg:()=>numLegend(LIB,'m²')},
- {id:'fa',grp:'Bâti',n:'Largeur sur rue',d:'Longueur de limite de la parcelle donnant sur l’espace public (rue, place, quai)',v:o=>g(o,'fac'),col:v=>v?ncls(v,FAC):'#f4f1ea',leg:()=>[['#f4f1ea','pas d’accès direct'],...numLegend(FAC,'m').slice(1)]},
- {id:'ag',grp:'Bâti',n:'Parcelles d’angle',d:'Parcelle bordée par l’espace public sur deux côtés formant un angle',v:o=>g(o,'angle'),col:v=>v===1?'#c9485b':(v===0?'#d9ddd8':null),leg:()=>[['#c9485b','angle'],['#d9ddd8','pas d’angle']]},
- {id:'dp',grp:'Énergie',n:'DPE (étiquette médiane)',d:'Étiquette énergie médiane des DPE de logements de la parcelle, 2021–2026 — ADEME',v:o=>dpeMed(g(o,'dpe')),col:v=>v===null?null:DPEC[v],leg:()=>[...LET].map((l,i)=>[DPEC[i],l])},
- {id:'in',grp:'Risques',n:'Inondation (débordement)',d:'Zone du PPRI la plus contraignante qui touche la parcelle — Eurométropole',v:o=>{const z=g(o,'inon');return z?INON[z][2]:0;},col:v=>INC[v],leg:()=>[[INC[0],'hors zone'],[INC[1],'bleu clair (aléa faible, urbanisé)'],[INC[2],'rouge clair'],[INC[3],'bleu foncé hachurée (centre, aléa fort)'],[INC[4],'orange (aléa fort)'],[INC[5],'rouge foncé'],[INC[6],'zone de sécurité (digue)']]},
- {id:'np',grp:'Risques',n:'Remontée de nappe',d:'Zone de remontée de nappe du PPRI — Eurométropole',v:o=>{const z=g(o,'nappe');return z?NAP[z][2]:0;},col:v=>NAC[v],leg:()=>[[NAC[0],'hors zone'],[NAC[1],'jaune : non débordante'],[NAC[2],'jaune clair'],[NAC[3],'verte : débordante'],[NAC[4],'vert clair']]},
- {id:'so',grp:'Risques',n:'Sols pollués',d:'Anciens sites industriels (CASIAS) et secteurs d’information sur les sols (SIS) — Géorisques',v:o=>solK(o),col:v=>SOLC[v],leg:()=>SOLC.map((c,i)=>[c,SOLL[i]])},
- {id:'pz',grp:'Urbanisme',n:'Zone du PLUi',d:'Type de zone du plan local d’urbanisme intercommunal — la fiche donne la zone exacte',v:o=>pluT(o),col:v=>PLUC[v],leg:()=>Object.keys(PLUC).map(k=>[PLUC[k],PLUL[k]])},
- {id:'mh',grp:'Urbanisme',n:'Monuments historiques',d:'Monument classé ou inscrit, ou périmètre des abords (avis de l’architecte des Bâtiments de France)',v:o=>g(o,'mh'),col:v=>['#e9ece8','#e3a9b9','#8e2c48'][v],leg:()=>[['#e9ece8','hors protection'],['#e3a9b9','abords d’un monument'],['#8e2c48','monument historique']]},
  {id:'cy',grp:'Proximité',n:'Aménagement cyclable',d:'Distance jusqu’à la piste, bande, voie verte ou vélorue la plus proche — Eurométropole',v:o=>g(o,'cyd'),col:v=>ncls(v,DIST),leg:()=>numLegend(DIST,'m')},
- {id:'vp',grp:'Proximité',n:'Stationnement vélo',d:'Distance jusqu’à l’arceau ou abri vélo public le plus proche — Eurométropole',v:o=>g(o,'vpd'),col:v=>ncls(v,DIST),leg:()=>numLegend(DIST,'m')},
- {id:'nv',grp:'Voisinage (200 m)',n:'Niveau de vie',d:'Niveau de vie moyen par habitant du carreau de 200 m — INSEE Filosofi 2021',v:o=>car(o,1),col:v=>ncls(v,NV),leg:()=>numLegend(NV,'€/an')},
- {id:'pr',grp:'Voisinage (200 m)',n:'Ménages propriétaires',d:'Part des ménages propriétaires de leur logement, carreau de 200 m — INSEE Filosofi 2021',v:o=>car(o,2),col:v=>ncls(v,PCT),leg:()=>numLegend(PCT,'%')},
- {id:'ls',grp:'Voisinage (200 m)',n:'Logements sociaux',d:'Part des logements sociaux, carreau de 200 m — INSEE Filosofi 2021',v:o=>car(o,3),col:v=>ncls(v,SOC),leg:()=>numLegend(SOC,'%')},
- {id:'ef',grp:'Voisinage (200 m)',n:'Enfants de 0 à 10 ans',d:'Part des 0–10 ans dans la population, carreau de 200 m — INSEE Filosofi 2021',v:o=>car(o,5),col:v=>ncls(v,ENF),leg:()=>numLegend(ENF,'%')}
+ {id:'vp',grp:'Proximité',n:'Stationnement vélo',d:'Distance jusqu’à l’arceau ou abri vélo public le plus proche — Eurométropole',v:o=>g(o,'vpd'),col:v=>ncls(v,DIST),leg:()=>numLegend(DIST,'m')}
 ];
 const LBY=Object.fromEntries(PL.map(L=>[L.id,L]));
-let pk='jr',psel=null,pinit=false,calmOnly=false;
+let openG=null;const lastIn={};let pk='nv',psel=null,pinit=false,calmOnly=false;
 try{const s=localStorage.getItem('sxb_layer');if(s&&LBY[s])pk=s;}catch(e){}
 const pc=document.getElementById('pmap'),ctx=pc.getContext('2d');
 let view={s:1,tx:0,ty:0},base=null,dpr=1;
@@ -437,7 +443,8 @@ function initParcels(){
   if(pinit)return;pinit=true;
   const ch=document.getElementById('pchips');
   const ps=document.getElementById('psel');let og=null,lg0=null;PL.forEach(L=>{if(L.grp!==lg0){lg0=L.grp;og=document.createElement('optgroup');og.label=L.grp;ps.appendChild(og);}const o=document.createElement('option');o.value=L.id;o.textContent=L.n;og.appendChild(o);});ps.onchange=()=>{pk=ps.value;pRender();};
-  let lastG=null;PL.forEach(L=>{if(L.grp!==lastG){lastG=L.grp;const t=document.createElement('span');t.className='cgrp';t.textContent=L.grp;ch.appendChild(t);}const b=document.createElement('button');b.className='chip';b.textContent=L.n;b.dataset.k=L.id;b.onclick=()=>{pk=L.id;pRender();};ch.appendChild(b);});
+  const gt=document.getElementById('pgroups');[...new Set(PL.map(L=>L.grp))].forEach(G=>{const b=document.createElement('button');b.className='gtab';b.textContent=G;b.dataset.g=G;
+    b.onclick=()=>{openG=G;const L=PL.find(L=>L.grp===G&&L.id===lastIn[G])||PL.find(L=>L.grp===G);pk=L.id;pRender();};gt.appendChild(b);});
   document.getElementById('calm').onchange=e=>{calmOnly=e.target.checked;draw();};document.getElementById('streets').onchange=()=>draw();
   Promise.all([fetch('parcelles_geo.json').then(r=>r.json()),fetch('parcelles.json').then(r=>r.json())]).then(([G,A])=>{
     M=A.meta;M.cols.forEach((c,i)=>I[c]=i);
@@ -458,7 +465,9 @@ let fitted=false;function resize(){if(!base)return;const ow=pc.width,oh=pc.heigh
 function fit(){const W=pc.width,H=pc.height,s=Math.min(W/base.w,H/base.h)*0.97;view={s,tx:(W-base.w*s)/2-base.x0*s,ty:(H-base.h*s)/2-base.y0*s};draw();}
 function pRender(){
   const L=LBY[pk];try{localStorage.setItem('sxb_layer',pk);}catch(e){}
-  document.querySelectorAll('#pchips .chip').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===pk));document.getElementById('psel').value=pk;
+  openG=L.grp;lastIn[L.grp]=pk;
+  document.querySelectorAll('#pgroups .gtab').forEach(b=>b.setAttribute('aria-selected',b.dataset.g===openG));
+  const ch=document.getElementById('pchips');ch.innerHTML='';PL.filter(x=>x.grp===openG).forEach(x=>{const b=document.createElement('button');b.className='chip';b.textContent=x.n;b.setAttribute('aria-pressed',x.id===pk);b.onclick=()=>{pk=x.id;pRender();};ch.appendChild(b);});document.getElementById('psel').value=pk;
   document.getElementById('t-pmap').textContent=L.n;document.getElementById('m-pmap').textContent=L.d;
   const lg=document.getElementById('plegend');lg.innerHTML='';
   (L.leg?L.leg():NOISE.leg()).forEach(([c,t])=>lg.insertAdjacentHTML('beforeend',`<span><i class="sw" style="background:${c}"></i>${t}</span>`));
