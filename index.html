@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Strasbourg parcelle par parcelle</title>
+<meta name="claude:search" content="Carte interactive des parcelles cadastrales de Strasbourg avec bruit, risques, sols pollués, urbanisme, bâti, DPE et proximités, et une vue des quartiers IRIS. On cherche une adresse, on ouvre la fiche d’une parcelle, on compare des parcelles ou on dessine une zone. Outil d’aide à l’achat immobilier, façon atlas cartographique.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -164,7 +165,7 @@ svg{width:100%;height:auto;display:block}
 .pcard h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:14px 0 2px}
 @media (prefers-reduced-motion: reduce){.q{transition:none}}
 </style>
-<style>.dpebar{display:flex;height:18px;border-radius:4px;overflow:hidden;margin:4px 0 2px;font-size:11px;font-weight:700}.dpebar i{display:grid;place-items:center;color:#1d2421;font-style:normal;min-width:0}.lnk{font-size:13px}#view-parcelles,#view-quartiers{display:grid;gap:16px}#view-parcelles[hidden],#view-quartiers[hidden]{display:none}@media(max-width:820px){#view-parcelles,#view-quartiers{gap:12px}}.gtabs{display:flex;flex-wrap:wrap;gap:4px;width:100%;border-bottom:1px solid var(--line);padding-bottom:8px}.gtab{font:600 14px var(--font-display,inherit);padding:7px 14px;border-radius:8px;border:1px solid transparent;background:none;color:var(--muted);cursor:pointer}.gtab:hover{color:var(--text,inherit);border-color:var(--line)}.gtab[aria-selected="true"]{background:var(--accent);color:var(--surface)}.warn{color:#b25a1f}</style>
+<style>.dpebar{display:flex;height:18px;border-radius:4px;overflow:hidden;margin:4px 0 2px;font-size:11px;font-weight:700}.dpebar i{display:grid;place-items:center;color:#1d2421;font-style:normal;min-width:0}.lnk{font-size:13px}.dl{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}.dl th{text-align:left;font-weight:600;color:var(--muted);padding:3px 4px;border-bottom:1px solid var(--line)}.dl td{padding:4px;border-bottom:1px solid var(--line);white-space:nowrap}.dl tr.new td{font-weight:600}.dl .pill{padding:1px 7px}#view-parcelles,#view-quartiers{display:grid;gap:16px}#view-parcelles[hidden],#view-quartiers[hidden]{display:none}@media(max-width:820px){#view-parcelles,#view-quartiers{gap:12px}}.gtabs{display:flex;flex-wrap:wrap;gap:4px;width:100%;border-bottom:1px solid var(--line);padding-bottom:8px}.gtab{font:600 14px var(--font-display,inherit);padding:7px 14px;border-radius:8px;border:1px solid transparent;background:none;color:var(--muted);cursor:pointer}.gtab:hover{color:var(--text,inherit);border-color:var(--line)}.gtab[aria-selected="true"]{background:var(--accent);color:var(--surface)}.warn{color:#b25a1f}</style>
 </head>
 <body>
 <div class="wrap">
@@ -210,6 +211,7 @@ svg{width:100%;height:auto;display:block}
         <div id="pcard"><p class="meta">Touchez une parcelle sur la carte, ou cherchez une adresse.</p></div>
       </section>
     </div>
+    <p class="note" id="majnote"></p>
     <p class="note">Bruit : cartes stratégiques 2022 de l’Eurométropole (route ; fer, qui comprend le tram), classes de 5 dB modélisées. Le bruit global d’un point est la classe la plus forte des deux sources (pas de cumul). « Côté rue » = classe la plus bruyante qui touche la parcelle ; « côté calme » = la moins bruyante. Repères OMS : 53 dB sur 24 h (Lden) et 45 dB la nuit pour la route ; les cartes ne descendent pas sous 50 dB. Bâti : calculs sur le cadastre (Parcellaire Express) et la BD TOPO de l’IGN, à 1 m près ; en Alsace-Moselle la voirie est cadastrée, elle a été repérée automatiquement (parcelles sans bâti ni adresse, longues et étroites), ce qui peut fausser la façade de quelques parcelles. Logements, étages, hauteur, année : BD TOPO, indicatifs ; un immeuble à cheval sur plusieurs parcelles est compté sur celle qu’il couvre le plus. DPE : ADEME, diagnostics de logements existants depuis juillet 2021, rattachés à la parcelle par l’adresse BAN. Risques : PPRI de l’Eurométropole. Urbanisme : PLUi de l’Eurométropole et servitudes de monuments historiques (Géoportail de l’urbanisme) ; le centre et la Neustadt relèvent du plan de sauvegarde (PSMV), absent de ces données. Sols : Géorisques (CASIAS, SIS). Proximités : Eurométropole, distances à vol d’oiseau depuis le centre de la parcelle. Quartier : INSEE, recensement 2023 et Filosofi 2021 (IRIS et carreaux de 200 m). Pas de prix de vente : DVF ne couvre pas l’Alsace-Moselle.</p>
   </div>
 
@@ -455,6 +457,8 @@ function initParcels(){
     base={x0:0,y0:0,w:G.w,h:G.h};
     let a=1e9,b=1e9,c=-1e9,e=-1e9;PD.forEach(o=>{if(o.bb[0]<a)a=o.bb[0];if(o.bb[1]<b)b=o.bb[1];if(o.bb[2]>c)c=o.bb[2];if(o.bb[3]>e)e=o.bb[3];});base={x0:a,y0:b,w:c-a,h:e-b};
     document.getElementById('ploading').remove();
+    {const bad=Object.entries(M.src||{}).filter(([k,v])=>!v.ok).map(([k])=>k.replace(/\.(geo)?json(\.gz)?|\.csv(\.gz)?/,'').replace(/_/g,' '));
+     document.getElementById('majnote').textContent=`Données mises à jour le ${frDate(M.maj)}, automatiquement chaque mois ; les DPE de la fiche sont interrogés en direct.`+(bad.length?` Sources non rafraîchies cette fois (copie précédente conservée) : ${bad.join(', ')}.`:'');}
     resize();pRender();renderTray();buildAdr();
   }).catch(err=>{console.error(err);const l=document.getElementById('ploading');if(l)l.textContent='Impossible de charger les parcelles. Rechargez la page.';});
   window.addEventListener('resize',resize);
@@ -656,7 +660,7 @@ function card(o){document.getElementById('zsel').disabled=false;
     <span>Hauteur</span><span>${g(o,'haut')===null?'—':fmt.format(g(o,'haut'))+' m'}</span>
     <span>Année de construction</span><span>${g(o,'annee')??'—'}${g(o,'dpeyr')&&g(o,'dpeyr')!==g(o,'annee')?` <small>(${g(o,'dpeyr')} selon les DPE)</small>`:''}</span></div>`;
   const dp=g(o,'dpe');
-  h+=`<h3>DPE des logements (2021–2026)</h3>`+(dp?`${dpeBar(dp)}<p class="meta">Étiquette médiane : <b>${LET[dpeMed(dp)]}</b> sur ${dp.reduce((x,y)=>x+y,0)} diagnostics. Un même logement peut avoir plusieurs DPE.</p>`:'<p class="meta">Aucun DPE de logement rattaché à cette parcelle.</p>');
+  h+=`<h3>DPE des logements</h3><p class="meta">Au ${frDate(M.maj)} :</p>`+(dp?`${dpeBar(dp)}<p class="meta">Étiquette médiane : <b>${LET[dpeMed(dp)]}</b> sur ${dp.reduce((x,y)=>x+y,0)} diagnostics. Un même logement peut avoir plusieurs DPE.</p>`:'<p class="meta">Aucun DPE de logement rattaché à cette parcelle.</p>')+'<div id="dpelive"></div>';
   h+=`<h3>Bruit le jour (24 h)</h3><div class="kv"><span>Côté rue</span><span>${pill(g(o,'jmax'),NOISE)}${who(g(o,'jmax'),53)}</span><span>Côté calme</span><span>${pill(g(o,'jmin'),NOISE)}</span><span>dont route (max)</span><span>${band(g(o,'rl'))}</span><span>dont fer et tram (max)</span><span>${band(g(o,'fl'))}</span></div>`;
   h+=`<h3>Bruit la nuit (22 h–6 h)</h3><div class="kv"><span>Côté rue</span><span>${pill(g(o,'nmax'),NOISE)}${who(g(o,'nmax'),50)}</span><span>Côté calme</span><span>${pill(g(o,'nmin'),NOISE)}</span></div>`;
   h+=`<p class="meta">${isCalm(o)?'Cette parcelle a un côté calme (moins de 50 dB), de jour comme de nuit.':'Pas de côté sous 50 dB jour et nuit selon le modèle.'}</p>`;
@@ -686,7 +690,7 @@ function card(o){document.getElementById('zsel').disabled=false;
       <p><a href="#quartiers" onclick="setTimeout(()=>select(${f.code}),0)">Voir les 27 indicateurs du quartier →</a></p>`;}
   const ci=g(o,'car');if(ci!==null){const c=M.car[ci];
     h+=`<h3>Voisinage immédiat (carreau de 200 m)</h3><div class="kv"><span>Habitants</span><span>${fmt0.format(c[0])}</span><span>Niveau de vie moyen</span><span>${c[1]===null?'—':fmt0.format(c[1])+' €/an'}</span><span>Ménages propriétaires</span><span>${fv(c[2],'%')}</span><span>Logements sociaux</span><span>${fv(c[3],'%')}</span><span>Enfants de 0 à 10 ans</span><span>${fv(c[5],'%')}</span><span>Personnes de 65 ans ou plus</span><span>${fv(c[8],'%')}</span></div>${c[9]?'<p class="meta warn">Carreau peu peuplé : valeurs estimées par l’INSEE, à lire avec prudence.</p>':''}`;}
-  document.getElementById('pcard').innerHTML=h;
+  document.getElementById('pcard').innerHTML=h;liveDpe(o);
 }
 /* pan / zoom / tap */
 const ptr=new Map();let moved=false,last=null,pinch=null;
@@ -783,7 +787,31 @@ window.addEventListener('hashchange',renderTray);
 /* ===== Address search ===== */
 let AIDX=null;const norm=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
 fetch('adresses_index.json').then(r=>r.json()).then(d=>{AIDX=d;AIDX.sn=d.s.map(norm);buildAdr();}).catch(()=>{});
-function buildAdr(){if(!AIDX||!PD||ADR)return;ADR=new Map();for(const e of AIDX.a){if(e[2]<0)continue;let l=ADR.get(e[2]);if(!l){l=[];ADR.set(e[2],l);}l.push(`${e[1]} ${AIDX.s[e[0]]}`);}renderTray();if(psel)card(psel);}
+let BANBY=null;
+function buildAdr(){if(!AIDX||!PD||ADR)return;ADR=new Map();BANBY=new Map();for(const e of AIDX.a){if(e[2]<0)continue;let l=ADR.get(e[2]);if(!l){l=[];ADR.set(e[2],l);}l.push(`${e[1]} ${AIDX.s[e[0]]}`);
+  if(e[5]){let b=BANBY.get(e[2]);if(!b){b=[];BANBY.set(e[2],b);}b.push(e[5]);}}renderTray();if(psel)card(psel);}
+const LIVE=new Map();const frDate=s=>{const m=String(s||'').match(/(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}/${m[2]}/${m[1]}`:'—';};
+function liveDpe(o){
+  const box=document.getElementById('dpelive');if(!box)return;
+  const ids=(BANBY&&BANBY.get(o.i)||[]).slice(0,40);
+  if(!ids.length){box.innerHTML='';return;}
+  if(LIVE.has(o.i)){renderLive(box,LIVE.get(o.i));return;}
+  box.innerHTML='<p class="meta">Recherche des DPE les plus récents auprès de l’ADEME…</p>';
+  const qs='identifiant_ban:('+ids.map(i=>'"67482_'+i+'"').join(' OR ')+')';
+  const url='https://data.ademe.fr/data-fair/api/v1/datasets/dpe03existant/lines?size=100&sort=-date_etablissement_dpe&select=numero_dpe,date_etablissement_dpe,etiquette_dpe,etiquette_ges,adresse_ban,surface_habitable_logement,type_batiment&qs='+encodeURIComponent(qs);
+  fetch(url).then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(d=>{LIVE.set(o.i,d);if(psel===o)renderLive(box,d);})
+   .catch(()=>{if(psel===o)box.innerHTML=`<p class="meta">DPE en direct indisponible ici : l’aperçu dans Claude bloque les appels vers d’autres sites ; cela fonctionne sur la version GitHub. Les DPE ci-dessus datent du ${frDate(M.maj)}.</p>`;});
+}
+function renderLive(box,d){
+  const R=d.results||[];
+  if(!R.length){box.innerHTML='<p class="meta"><b>En direct (ADEME)</b> : aucun DPE à ces adresses à ce jour.</p>';return;}
+  const c=[0,0,0,0,0,0,0];R.forEach(r=>{const i=LET.indexOf(r.etiquette_dpe);if(i>=0)c[i]++;});
+  const tot=d.total||R.length,newer=R.filter(r=>String(r.date_etablissement_dpe||'')>M.maj).length;
+  box.innerHTML=`<p class="meta"><b>En direct (ADEME)</b> : ${tot} DPE à ces adresses${newer?`, dont <b>${newer} établi${newer>1?'s':''} depuis le ${frDate(M.maj)}</b>`:''}.</p>${dpeBar(c)}
+   <table class="dl"><thead><tr><th>Date</th><th>DPE</th><th>GES</th><th>Surface</th><th>Type</th></tr></thead><tbody>${R.slice(0,8).map(r=>{const i=LET.indexOf(r.etiquette_dpe);
+     return `<tr${String(r.date_etablissement_dpe||'')>M.maj?' class="new"':''}><td>${frDate(r.date_etablissement_dpe)}</td><td>${i>=0?`<span class="pill" style="background:${DPEC[i]}">${LET[i]}</span>`:'—'}</td><td>${esc(r.etiquette_ges||'—')}</td><td>${r.surface_habitable_logement?fmt0.format(r.surface_habitable_logement)+' m²':'—'}</td><td>${esc(r.type_batiment||'—')}</td></tr>`;}).join('')}</tbody></table>
+   ${R.length>8?`<p class="meta">… et ${tot-8} autres.</p>`:''}`;
+}
 const qi=document.getElementById('q'),qr=document.getElementById('qres');let qsel=-1,qhits=[];
 function qsearch(){
   const v=norm(qi.value);qr.innerHTML='';qhits=[];qsel=-1;
