@@ -93,7 +93,7 @@ def check_fc(d, mini):
     if n < mini: raise RuntimeError(f'{n} objets seulement (minimum attendu {mini})')
     return n
 
-def step(name, fn, critical=False):
+def step(name, fn, critical=False, optional=False):
     t = time.time()
     try:
         info = fn()
@@ -112,6 +112,10 @@ def step(name, fn, critical=False):
             print(f'ÉCHEC CRITIQUE {name} : {e}', flush=True); sys.exit(1)
         gz = os.path.join(CACHE, name + '.gz')
         if not os.path.exists(gz):
+            if optional:
+                save_json(name, {'type': 'FeatureCollection', 'features': []})
+                STATUS[name] = {'ok': False, 'info': f'indisponible, solution de repli utilisée ({e})'[:300]}
+                print(f'REPLI {name} : {e}', flush=True); return
             print(f'ÉCHEC {name} sans copie de secours : {e}', flush=True); sys.exit(1)
         with gzip.open(gz, 'rb') as a, open(os.path.join(RAW, name), 'wb') as b: shutil.copyfileobj(a, b)
         STATUS[name] = {'ok': False, 'info': f'copie de secours ({e})'[:300]}
@@ -157,6 +161,15 @@ step('monuments.json', simple('monuments.json', lambda: wfs('wfs_sup:assiette_su
 step('iris.json', simple('iris.json', lambda: wfs('STATISTICALUNITS.IRIS:contours_iris', cql=f"code_insee='{INSEE}'"), 100))
 step('casias.json', geor('casias.json', 'casias', 1000))
 step('sis.json', geor('sis.json', 'conclusions_sis', 5))
+def troncons():
+    d = wfs('BDTOPO_V3:troncon_de_route', bbox='48.49,7.68,48.65,7.84,urn:ogc:def:crs:EPSG::4326', sort='cleabs')
+    n = check_fc(d, 5000)
+    P = d['features'][0]['properties']
+    if not any(k in P for k in ('nom_voie_ban_gauche', 'nom_collaboratif_gauche', 'nom_1_gauche')): raise RuntimeError('champs de nom absents')
+    keep = [k for k in P if k.startswith('nom_') or k in ('importance', 'nature', 'cleabs')]
+    for x in d['features']: x['properties'] = {k: x['properties'].get(k) for k in keep}
+    save_json('troncons.geojson', d); return n
+step('troncons.geojson', troncons, optional=True)
 NOISE = ['millesime', 'periode', 'valeur']
 step('bruit_route_lden.geojson', odsstep('bruit_route_lden.geojson', ['bruit_route_a_ld_2022', 'bruit_route_a_lden_2022'], 'bruit route', NOISE, 2))
 step('bruit_route_ln.geojson', odsstep('bruit_route_ln.geojson', ['bruit_route_a_ln_2022'], 'bruit route', NOISE, 2))

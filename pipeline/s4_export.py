@@ -38,31 +38,69 @@ for k in order:
 streets=sorted(set(r['nom_voie'] for r in ban)); si={s:i for i,s in enumerate(streets)}
 AIDX={'s':streets,'a':[[si[ban[k]['nom_voie']],num(ban[k]),bpi[k],round(float(bx[k]-x0),1),round(float(YT-by[k]),1),ban[k]['id'][6:]] for k in order]}
 json.dump(AIDX,open('adresses_index.json','w'),ensure_ascii=False,separators=(',',':'))
-# street labels
+# street labels : axes des rues (BD TOPO, tronçons de route) ; à défaut, alignement des adresses (BAN)
+import unicodedata, os
+def nkey(t): return re.sub(r'[^a-z0-9]+',' ',unicodedata.normalize('NFD',t).encode('ascii','ignore').decode().lower()).strip()
+BANN={nkey(r['nom_voie']):r['nom_voie'] for r in ban}
+def norm_ang(dx,dy):
+    a=-math.degrees(math.atan2(dy,dx))
+    while a>90: a-=180
+    while a<=-90: a+=180
+    return round(a)
 RUES=[]
-pts=collections.defaultdict(list)
-for k,r in enumerate(ban): pts[r['nom_voie']].append((bx[k],by[k]))
-for nm,pp in pts.items():
-    a=np.array(pp); 
-    if len(a)<2: continue
-    c=a.mean(0); u,s_,vt=np.linalg.svd(a-c,full_matrices=False); ax=vt[0]
-    pr=(a-c)@ax; ext=pr.max()-pr.min()
-    lvl=0 if len(a)>=60 or ext>800 else (1 if len(a)>=15 else 2)
-    nseg=max(1,int(ext//450)+1)
-    edges_=np.linspace(pr.min(),pr.max()+1e-6,nseg+1)
-    for sgi in range(nseg):
-        m=(pr>=edges_[sgi])&(pr<edges_[sgi+1])
-        if m.sum()<1: continue
-        sub=a[m]; cc=sub.mean(0)
-        if m.sum()>=3:
-            _,_,v2=np.linalg.svd(sub-cc,full_matrices=False); d=v2[0]
-        else: d=ax
-        j=np.argmin(((sub-cc)**2).sum(1)); p_=sub[j]
-        angd=-math.degrees(math.atan2(d[1],d[0]))
-        while angd>90: angd-=180
-        while angd<=-90: angd+=180
-        mid=(sgi==nseg//2)
-        RUES.append([nm,round(float(p_[0]-x0),1),round(float(YT-p_[1]),1),round(angd),lvl if mid else 2])
+TR=[]
+if os.path.exists(U+'troncons.geojson'):
+    for f in json.load(open(U+'troncons.geojson')).get('features',[]):
+        p=f['properties']; g=f.get('geometry')
+        if not g: continue
+        nm=None
+        for k in ('nom_voie_ban_gauche','nom_voie_ban_droite','nom_collaboratif_gauche','nom_collaboratif_droite','nom_1_gauche','nom_1_droite'):
+            v=p.get(k)
+            if v and nkey(v) in BANN: nm=BANN[nkey(v)]; break
+        if not nm: continue
+        cs=g['coordinates'] if g['type']=='MultiLineString' else [g['coordinates']]
+        for c in cs:
+            a_=np.array(c)[:,:2]
+            if len(a_)<2: continue
+            x,y=proj(a_[:,0],a_[:,1]); TR.append((nm,np.c_[x,y]))
+print('troncons nommes',len(TR))
+if len(TR)>2000:
+    tot=collections.Counter(); 
+    for nm,l in TR: tot[nm]+=np.hypot(*np.diff(l,axis=0).T).sum()
+    placed=collections.defaultdict(list)
+    for nm,l in sorted(TR,key=lambda t:-np.hypot(*np.diff(t[1],axis=0).T).sum()):
+        d=np.hypot(*np.diff(l,axis=0).T); L_=d.sum()
+        if L_<35: continue
+        cum=np.r_[0,np.cumsum(d)]
+        n=max(1,int(L_//260))
+        for k in range(n):
+            t=L_*(k+0.5)/n
+            px=np.interp(t,cum,l[:,0]); py=np.interp(t,cum,l[:,1])
+            if any(math.hypot(px-qx,py-qy)<220 for qx,qy in placed[nm]): continue
+            if not lab_at(np.array([px]),np.array([py]),search=6)[0]: continue   # hors de Strasbourg
+            t0,t1=max(0,t-18),min(L_,t+18)
+            dx=np.interp(t1,cum,l[:,0])-np.interp(t0,cum,l[:,0]); dy=np.interp(t1,cum,l[:,1])-np.interp(t0,cum,l[:,1])
+            first=not placed[nm]; placed[nm].append((px,py))
+            lv=(0 if tot[nm]>=1500 else (1 if tot[nm]>=400 else 2)) if first else 2
+            RUES.append([nm,round(float(px-x0),1),round(float(YT-py),1),norm_ang(dx,dy),lv])
+    print('etiquettes sur axes',len(RUES))
+else:
+    pts=collections.defaultdict(list)
+    for k,r in enumerate(ban): pts[r['nom_voie']].append((bx[k],by[k]))
+    for nm,pp in pts.items():
+        a_=np.array(pp)
+        if len(a_)<2: continue
+        c=a_.mean(0); u,s_,vt=np.linalg.svd(a_-c,full_matrices=False); ax=vt[0]
+        pr=(a_-c)@ax; ext=pr.max()-pr.min()
+        lvl=0 if len(a_)>=60 or ext>800 else (1 if len(a_)>=15 else 2)
+        nseg=max(1,int(ext//450)+1); edges_=np.linspace(pr.min(),pr.max()+1e-6,nseg+1)
+        for sgi in range(nseg):
+            m=(pr>=edges_[sgi])&(pr<edges_[sgi+1])
+            if m.sum()<1: continue
+            sub=a_[m]; cc=sub.mean(0)
+            d=np.linalg.svd(sub-cc,full_matrices=False)[2][0] if m.sum()>=3 else ax
+            p_=sub[np.argmin(((sub-cc)**2).sum(1))]
+            RUES.append([nm,round(float(p_[0]-x0),1),round(float(YT-p_[1]),1),norm_ang(d[0],d[1]),lvl if sgi==nseg//2 else 2])
 json.dump(RUES,open('rues.json','w'),ensure_ascii=False,separators=(',',':'))
 print('rues',len(RUES))
 # ---------- DPE
