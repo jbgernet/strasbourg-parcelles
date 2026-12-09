@@ -1,0 +1,219 @@
+import sys, json, csv, gzip, ast, math, numpy as np, time, pickle, collections
+sys.path.insert(0, 'pipeline')
+from geo import *
+from scipy.spatial import cKDTree
+from matplotlib.path import Path
+t=time.time(); U='work/raw/'
+L = np.load('work/out/L.npy', mmap_mode='r')
+PK = pickle.load(open('work/out/parcels.pkl','rb')); A = pickle.load(open('work/out/layers.pkl','rb'))
+x0,y0,W,H = PK['grid']; ids=PK['ids']; P=len(ids); polys=PK['polys']
+cells=A['cells'][1:]
+# representative point
+cx=np.where(cells>0, A['sx'][1:]/np.maximum(cells,1)+x0, np.nan); cy=np.where(cells>0, A['sy'][1:]/np.maximum(cells,1)+y0, np.nan)
+for i in np.where(cells==0)[0]:
+    r=polys[i][0][0]; cx[i],cy[i]=r[:-1].mean(0)
+def lab_at(x,y,search=0):
+    c=np.floor((np.asarray(x)-x0)).astype(int); r=np.floor((np.asarray(y)-y0)).astype(int)
+    ok=(c>=0)&(c<W)&(r>=0)&(r<H); out=np.zeros(len(c),dtype=np.int64)
+    out[ok]=L[r[ok],c[ok]]
+    if search:
+        for k in np.where(ok&(out==0))[0]:
+            r0,r1,c0,c1=max(r[k]-search,0),min(r[k]+search+1,H),max(c[k]-search,0),min(c[k]+search+1,W)
+            win=np.asarray(L[r0:r1,c0:c1]); nz=np.argwhere(win>0)
+            if len(nz):
+                d=(nz[:,0]+r0-r[k])**2+(nz[:,1]+c0-c[k])**2; j=nz[d.argmin()]; out[k]=win[j[0],j[1]]
+    return out  # 1-based label, 0 = none
+COLS=[]; ROW=[dict() for _ in range(P)]
+def put(name, arr): 
+    for i,v in enumerate(arr): ROW[i][name]=v
+# ---------- noise
+def nmin(C, thr=3):
+    out=[]; 
+    for c in C[1:]:
+        pres=np.where(c[1:]>=min(thr, max(c.sum()*0.02,1)))[0]+1
+        if not len(pres): pres=np.where(c[1:]>0)[0]+1
+        out.append((None,None) if not len(pres) else (int(pres.min()),int(pres.max())))
+    return out
+dB=lambda k: None if k is None else (0 if k==1 else 40+5*k)
+N=A['NOI']
+for key,nm in [('j','j'),('n','n')]:
+    mm=nmin(N[key]); put(nm+'min',[dB(a) for a,b in mm]); put(nm+'max',[dB(b) for a,b in mm])
+for key in ['rl','fl','rn','fn']:
+    put(key,[dB(b) for a,b in nmin(N[key])])
+print('noise ok', time.time()-t)
+# ---------- built
+bc=A['bc'][1:]; put('surf',[int(round(float(c))) if c not in (None,'') else int(n) for c,n in zip(PK['cont'],cells)])
+put('bati',[int(b) for b in bc]); put('libre',[int(c-b) for c,b in zip(cells,bc)])
+put('emp',[int(round(100*b/c)) if c>0 else None for b,c in zip(bc,cells)])
+ORI=['N','NE','E','SE','S','SO','O','NO']
+def az(dx,dy): return ORI[int(((math.degrees(math.atan2(dx,dy))+360+22.5)%360)//45)]
+fx=A['sx'][1:]-A['bx'][1:]; fy=A['sy'][1:]-A['by'][1:]; fc=cells-bc
+jard=[]
+for i in range(P):
+    if bc[i]>=10 and fc[i]>=15:
+        dx=fx[i]/fc[i]-A['bx'][i+1]/bc[i]; dy=fy[i]/fc[i]-A['by'][i+1]/bc[i]
+        jard.append(az(dx,dy) if math.hypot(dx,dy)>=2 else None)
+    else: jard.append(None)
+put('jard',jard)
+# road parcels (Alsace-Moselle: la voirie est cadastrée)
+import gzip, csv as _csv
+nad=collections.Counter(r['cad_parcelles'].split('|')[0] for r in _csv.DictReader(gzip.open(U+'ban.csv.gz','rt'),delimiter=';') if r['code_insee']=='67482')
+nadr=np.array([nad.get(u,0) for u in ids])
+per=np.array([sum(np.hypot(*np.diff(r,axis=0).T).sum() for p in Pp for r in p) for Pp in polys])
+width=2*cells/np.maximum(per,1)
+road=(nadr==0)&(bc<0.2*np.maximum(cells,1))&(width<25)&(per>=60)&((per**2/np.maximum(cells,1)>=40)|(per>=150))
+print('road parcels',road.sum())
+put('voie',[int(v) for v in road])
+# frontage: sample outward points
+SX=[];SY=[];NX=[];NY=[];PI=[]
+for i,P_ in enumerate(polys):
+    for poly in P_:
+        for r in poly:
+            d=np.diff(r,axis=0); ln=np.hypot(d[:,0],d[:,1]); k=ln>0.2
+            a=r[:-1][k]; d=d[k]; ln=ln[k]
+            n=np.maximum(1,np.round(ln).astype(int)); idx=np.repeat(np.arange(len(n)),n)
+            f=(np.arange(idx.size)-(np.cumsum(n)-n)[idx]+0.5)/n[idx]
+            ux=d[idx,0]/ln[idx]; uy=d[idx,1]/ln[idx]
+            px=a[idx,0]+d[idx,0]*f; py=a[idx,1]+d[idx,1]*f
+            SX.append(px+1.5*uy); SY.append(py-1.5*ux); NX.append(uy*(ln[idx]/n[idx])); NY.append(-ux*(ln[idx]/n[idx])); PI.append(np.full(idx.size,i))
+SX,SY,NX,NY,PI=[np.concatenate(a) for a in (SX,SY,NX,NY,PI)]
+lab=lab_at(SX,SY); roadx=np.r_[True,road]; street=roadx[lab]&~road[PI]
+seglen=np.hypot(NX,NY)
+fac=np.bincount(PI[street],weights=seglen[street],minlength=P)
+fnx=np.bincount(PI[street],weights=NX[street],minlength=P); fny=np.bincount(PI[street],weights=NY[street],minlength=P)
+put('fac',[round(float(v),1) if v>=1 else 0 for v in fac])
+put('front',[az(a,b) if f>=2 and math.hypot(a,b)>0.3*f else None for a,b,f in zip(fnx,fny,fac)])
+ang=(np.degrees(np.arctan2(NX,NY))+360)%360; b8=((ang+22.5)//45).astype(int)%8
+H8=np.zeros((P,8)); np.add.at(H8,(PI[street],b8[street]),seglen[street])
+corner=[]
+for h in H8:
+    s=[k for k in range(8) if h[k]>=3]; c=0
+    for a_ in s:
+        for b_ in s:
+            dd=min((a_-b_)%8,(b_-a_)%8)
+            if dd in (2,3): c=1
+    corner.append(c)
+put('angle',corner)
+print('frontage ok', time.time()-t)
+# ---------- buildings
+pb,bb,cnt=A['pb']; Bp=A['Bprops']
+best={}
+for p_,b_,c_ in zip(pb,bb,cnt):
+    if c_>best.get(b_,(0,0))[0]: best[b_]=(c_,p_)
+agg=collections.defaultdict(lambda: dict(lg=0,lgk=0,nb=0,et=None,h=None,big=(0,None),yr=None))
+for b_,(c_,p_) in best.items():
+    pr=Bp[b_-1]; g=agg[p_-1]
+    if pr['usage_1']!='Annexe' or c_>=20: g['nb']+=1
+    if pr['nombre_de_logements'] is not None: g['lg']+=pr['nombre_de_logements']; g['lgk']=1
+    if pr['nombre_d_etages']: g['et']=max(g['et'] or 0,pr['nombre_d_etages'])
+    if pr['hauteur']: g['h']=max(g['h'] or 0,pr['hauteur'])
+    if c_>g['big'][0]: g['big']=(c_,pr['usage_1'])
+    d=pr['date_d_apparition']
+    if d and c_>=20:
+        y=int(str(d)[:4]); g['yr']=y if g['yr'] is None else min(g['yr'],y)
+put('log',[agg[i]['lg'] if i in agg and agg[i]['lgk'] else None for i in range(P)])
+put('nbat',[agg[i]['nb'] if i in agg else 0 for i in range(P)])
+put('etg',[agg[i]['et'] if i in agg else None for i in range(P)])
+put('haut',[round(agg[i]['h'],1) if i in agg and agg[i]['h'] else None for i in range(P)])
+put('usage',[agg[i]['big'][1] if i in agg else None for i in range(P)])
+put('annee',[agg[i]['yr'] if i in agg else None for i in range(P)])
+print('buildings ok', time.time()-t)
+# ---------- PPRI, PLU, MH, SIS, IRIS
+IPD=['01','02','03','04','05','06','07']; RN=['21','22','23','24']
+IPDR={'04':1,'05':1,'02':2,'06':3,'03':4,'01':5,'07':6}; RNR={'24':1,'23':2,'22':3,'21':4}
+def cat(C, codes, rank):
+    o1=[];o2=[]
+    for i in range(P):
+        best=None
+        for j,c in enumerate(codes):
+            n=C[i+1,j]
+            if n>=max(5,0.01*cells[i]) and (best is None or rank[c]>rank[best[0]]): best=(c,n)
+        o1.append(best[0] if best else None); o2.append(int(round(100*best[1]/cells[i])) if best and cells[i] else None)
+    return o1,o2
+a,b=cat(A['CI'],IPD,IPDR); put('inon',a); put('inonp',b)
+a,b=cat(A['CR'],RN,RNR); put('nappe',a); put('nappep',b)
+def majority(pr):
+    p_,f_,c_=pr; best={}
+    for x,y,z in zip(p_,f_,c_):
+        if z>best.get(x,(0,0))[0]: best[x]=(z,y)
+    return best
+plu=A['plu']; mp=majority(A['pplu']); zl=sorted(set((z['libelle'],z['libelong'],z['typezone']) for z in plu))
+zi={z:i for i,z in enumerate(zl)}
+put('plu',[zi[(plu[mp[i+1][1]-1]['libelle'],plu[mp[i+1][1]-1]['libelong'],plu[mp[i+1][1]-1]['typezone'])] if i+1 in mp else None for i in range(P)])
+iris=A['iris']; mi=majority(A['piris'])
+put('iris',[mi[i+1][1]-1 if i+1 in mi else None for i in range(P)])
+sis=A['sis']; ms=majority(A['psis'])
+put('sis',[ms[i+1][1]-1 if i+1 in ms and ms[i+1][0]>=5 else None for i in range(P)])
+MH=A['MH'][1:]; AB=A['AB'][1:]
+mh=[2 if (MH[i]>=20 or (cells[i] and MH[i]>=0.3*cells[i])) else (1 if AB[i]>=max(5,0.05*cells[i]) else 0) for i in range(P)]
+# names
+mon=json.load(open(U+'monuments.json'))['features']
+def paths(g): return [Path(r) for p in polys_of(g) for r in p[:1]]
+monP=[(m['properties']['typeass'],m['properties']['nomsuplitt'],paths(m['geometry'])) for m in mon]
+mhn=[set() for _ in range(P)]
+fl=np.array([i for i in range(P) if mh[i]]); pts_=np.c_[cx[fl],cy[fl]]
+for ty,n,ps in monP:
+    want=2 if ty=='Monument historique' else 1
+    for p in ps:
+        hit=p.contains_points(pts_)
+        for i in fl[hit]:
+            if mh[i]==want: mhn[i].add(n)
+def fixm(t):
+    try: return t.encode('latin-1').decode('utf-8')
+    except Exception: return t
+mhn=[sorted(fixm(n) for n in x)[:4] or None for x in mhn]
+put('mh',mh); put('mhn',mhn)
+print('regl ok', time.time()-t)
+# ---------- CASIAS
+cas=json.load(open(U+'casias.json'))['data']
+cas=[c for c in cas if c['geom'] not in (None,'None')]
+cg0=[(c['geom'] if isinstance(c['geom'],dict) else ast.literal_eval(c['geom']))['coordinates'] for c in cas]
+keep=[k for k,g in enumerate(cg0) if isinstance(g,list) and len(g)>=2 and not isinstance(g[0],list)]
+cas=[cas[k] for k in keep]; cg=[cg0[k] for k in keep]; print('casias pts',len(cas))
+cxy=np.array([proj(g[0],g[1]) for g in cg]); tr=cKDTree(cxy)
+clab=lab_at(cxy[:,0],cxy[:,1],search=10)
+onp=collections.defaultdict(list)
+for k,l in enumerate(clab):
+    if l: onp[l-1].append(k)
+d,_=tr.query(np.c_[cx,cy])
+n50=[len(x) for x in tr.query_ball_point(np.c_[cx,cy],50)]
+CAS=[[c['nom_etablissement'],c['statut'],c['identifiant_ssp'],c['adresse']] for c in cas]
+put('casias',[onp.get(i) or None for i in range(P)]); put('casd',[int(v) for v in d]); put('cas50',n50)
+# ---------- cycling
+am=json.load(open(U+'amenagements.geojson'))['features']
+SEC={'PISTE CYCLABLE':'piste cyclable','VOIE VERTE':'voie verte','AMENAGEMENT MIXTE PIETON VELO HORS VOIE ':'aménagement mixte piéton-vélo','BANDE CYCLABLE':'bande cyclable','DOUBLE SENS CYCLABLE BANDE':'double sens cyclable (bande)','COULOIR BUS+VELO':'couloir bus-vélo','VELO RUE':'vélorue'}
+TY=list(SEC.values()); pts=[];ty=[]
+for f in am:
+    p=f['properties']; k=SEC.get(p['ame_d']) or SEC.get(p['ame_g'])
+    if not k or not f['geometry']: continue
+    a=np.array(f['geometry']['coordinates']); x,y=proj(a[:,0],a[:,1])
+    for j in range(len(x)-1):
+        n=max(1,int(math.hypot(x[j+1]-x[j],y[j+1]-y[j])//5)); s=np.arange(n+1)/n
+        pts.append(np.c_[x[j]+(x[j+1]-x[j])*s,y[j]+(y[j+1]-y[j])*s]); ty+= [TY.index(k)]*(n+1)
+pts=np.vstack(pts); ty=np.array(ty); d,j=cKDTree(pts).query(np.c_[cx,cy])
+put('cyd',[int(v) for v in d]); put('cyt',[int(ty[k]) for k in j])
+st=json.load(open(U+'stationnement.geojson'))['features']
+sp=[];cap=[]
+for f in st:
+    p=f['properties']
+    try: lo,la=json.loads(p['coordonneesxy'])
+    except Exception: continue
+    sp.append(proj(lo,la)); cap.append(float(p['capacite']) if p['capacite'] not in (None,'None','') else 0)
+sp=np.array(sp); cap=np.array(cap); tr2=cKDTree(sp); d,_=tr2.query(np.c_[cx,cy])
+put('vpd',[int(v) for v in d]); put('vp150',[int(cap[q].sum()) for q in tr2.query_ball_point(np.c_[cx,cy],150)])
+print('prox ok', time.time()-t)
+# ---------- carreaux LAEA
+def laea(lon,lat):
+    a=6378137.0; e=0.0818191910428158; lam0=math.radians(10); ph0=math.radians(52)
+    def q(ph): s=np.sin(ph); return (1-e*e)*(s/(1-e*e*s*s)-(1/(2*e))*np.log((1-e*s)/(1+e*s)))
+    qp=q(math.pi/2); b=np.arcsin(q(np.radians(lat))/qp); b0=math.asin(q(ph0)/qp); Rq=a*math.sqrt(qp/2)
+    D=a*(math.cos(ph0)/math.sqrt(1-e*e*math.sin(ph0)**2))/(Rq*math.cos(b0)); dl=np.radians(lon)-lam0
+    B=Rq*np.sqrt(2/(1+math.sin(b0)*np.sin(b)+math.cos(b0)*np.cos(b)*np.cos(dl)))
+    return 4321000+B*D*np.cos(b)*np.sin(dl), 3210000+(B/D)*(math.cos(b0)*np.sin(b)-math.sin(b0)*np.cos(b)*np.cos(dl))
+lo,la=unproj(cx,cy); E_,N_=laea(lo,la)
+car=list(csv.DictReader(open('pipeline/static/carreaux_sxb.csv')))
+ci={r['idcar_200m']:k for k,r in enumerate(car)}
+put('car',[ci.get('CRS3035RES200mN%dE%d'%(int(n//200*200),int(e//200*200))) for e,n in zip(E_,N_)])
+print('carreaux matched', sum(r['car'] is not None for r in ROW))
+pickle.dump(dict(ROW=ROW,cx=cx,cy=cy,zl=zl,CAS=CAS,TY=TY,car=car,iris=iris,sis=sis,lab_at=None),open('work/out/s3.pkl','wb'))
+print('done', time.time()-t)

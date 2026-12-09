@@ -1,0 +1,88 @@
+<body>
+<div class="wrap">
+  <header>
+    <h1>Strasbourg parcelle par parcelle</h1>
+    <p>Bruit, risques, sols, urbanisme, bâti, DPE et proximités pour chacune des 48 250 parcelles de Strasbourg, et 27 indicateurs pour les 116 quartiers IRIS (INSEE), pour comparer des biens avant un achat.</p>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Vue">
+    <a href="#parcelles" role="tab" id="tab-parcelles">Parcelles</a>
+    <a href="#quartiers" role="tab" id="tab-quartiers">Quartiers IRIS · 27 indicateurs</a>
+  </nav>
+
+  <div id="view-parcelles" hidden>
+    <div class="search" role="search">
+      <label for="q" class="sr">Rechercher une adresse</label>
+      <input id="q" type="search" autocomplete="off" placeholder="Rechercher une adresse (ex. 12 Krutenau)" aria-controls="qres">
+      <ul id="qres" role="listbox" hidden></ul>
+    </div>
+    <div class="controls" role="group" aria-label="Choix de la couche parcellaire">
+      <div class="gtabs" id="pgroups" role="tablist" aria-label="Thèmes"></div>
+      <div class="chips" id="pchips"></div>
+      <select id="psel" aria-label="Carte à afficher"></select>
+      <label class="toggle"><input type="checkbox" id="streets" checked> Noms des rues</label>
+      <label class="toggle"><input type="checkbox" id="calm"> Seulement les parcelles avec un côté calme (moins de 50 dB le jour et la nuit côté calme)</label>
+    </div>
+    <div class="main">
+      <section class="card" aria-labelledby="t-pmap">
+        <h2 id="t-pmap"></h2>
+        <p class="meta" id="m-pmap"></p>
+        <div class="mapbox">
+          <canvas id="pmap" aria-label="Carte des parcelles de Strasbourg"></canvas>
+          <div class="zoom"><button id="zin" aria-label="Zoomer">+</button><button id="zout" aria-label="Dézoomer">−</button><button id="zdraw" aria-label="Dessiner une zone" title="Dessiner une zone pour en résumer les parcelles" aria-pressed="false">✎</button><button id="zsel" aria-label="Centrer sur la parcelle sélectionnée" title="Centrer sur la parcelle sélectionnée" disabled>◎</button><button id="zreset" aria-label="Vue de toute la ville" title="Vue de toute la ville">⟲</button></div>
+          <p class="drawhint" id="drawhint" hidden>Dessinez le contour de la zone en maintenant le clic (ou le doigt) appuyé, puis relâchez. Échap pour annuler.</p>
+          <p class="loading" id="ploading">Chargement des 48 250 parcelles…</p>
+        </div>
+        <div class="legend" id="plegend"></div>
+        <p class="note">Glissez pour déplacer, molette ou pincement pour zoomer, touchez une parcelle pour sa fiche. ✎ : dessinez une zone pour résumer ses parcelles. Les parcelles de voirie (rues, places, quais, cadastrées en Alsace-Moselle) sont en blanc cassé.</p>
+      </section>
+      <section class="card" aria-live="polite">
+        <h2 id="t-pcard">Fiche parcelle</h2>
+        <button class="tomap" id="tomap">↑ Revenir à la carte</button>
+        <div id="pcard"><p class="meta">Touchez une parcelle sur la carte, ou cherchez une adresse.</p></div>
+      </section>
+    </div>
+    <p class="note" id="majnote"></p>
+    <p class="note">Bruit : cartes stratégiques 2022 de l’Eurométropole (route ; fer, qui comprend le tram), classes de 5 dB modélisées. Le bruit global d’un point est la classe la plus forte des deux sources (pas de cumul). « Côté rue » = classe la plus bruyante qui touche la parcelle ; « côté calme » = la moins bruyante. Repères OMS : 53 dB sur 24 h (Lden) et 45 dB la nuit pour la route ; les cartes ne descendent pas sous 50 dB. Bâti : calculs sur le cadastre (Parcellaire Express) et la BD TOPO de l’IGN, à 1 m près ; en Alsace-Moselle la voirie est cadastrée, elle a été repérée automatiquement (parcelles sans bâti ni adresse, longues et étroites), ce qui peut fausser la façade de quelques parcelles. Logements, étages, hauteur, année : BD TOPO, indicatifs ; un immeuble à cheval sur plusieurs parcelles est compté sur celle qu’il couvre le plus. DPE : ADEME, diagnostics de logements existants depuis juillet 2021, rattachés à la parcelle par l’adresse BAN. Risques : PPRI de l’Eurométropole. Urbanisme : PLUi de l’Eurométropole et servitudes de monuments historiques (Géoportail de l’urbanisme) ; le centre et la Neustadt relèvent du plan de sauvegarde (PSMV), absent de ces données. Sols : Géorisques (CASIAS, SIS). Proximités : Eurométropole, distances à vol d’oiseau depuis le centre de la parcelle. Quartier : INSEE, recensement 2023 et Filosofi 2021 (IRIS et carreaux de 200 m). Pas de prix de vente : DVF ne couvre pas l’Alsace-Moselle.</p>
+  </div>
+
+  <div id="cmpTray" class="tray" hidden>
+    <div id="cmpChips" class="trayChips"></div>
+    <button id="cmpGo" class="primary">Comparer</button>
+  </div>
+  <div id="cmpOverlay" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="cmpTitle">
+    <div class="sheet2">
+      <div class="sheetHead"><h2 id="cmpTitle">Comparaison de parcelles</h2><button id="cmpClose" aria-label="Fermer la comparaison">✕</button></div>
+      <p class="meta"><span class="best">●</span> = valeur la plus favorable pour un logement (moins de bruit, plus d’espace libre, plus proche…). Les lignes sans point sont informatives.</p>
+      <div class="cmpWrap"><table id="cmpTable"></table></div>
+    </div>
+  </div>
+
+  <div id="view-quartiers">
+  <div class="controls" role="group" aria-label="Choix de l'indicateur">
+    <div class="chips" id="chips"></div>
+    <button id="prev" aria-label="Indicateur précédent">←</button>
+    <select id="ind" aria-label="Indicateur"></select>
+    <button id="next" aria-label="Indicateur suivant">→</button>
+  </div>
+  <div class="main">
+    <section class="card" aria-labelledby="t-map">
+      <h2 id="t-map"></h2>
+      <p class="meta" id="m-map"></p>
+      <svg id="map" role="img" aria-label="Carte des quartiers IRIS"></svg>
+      <div class="legend" id="legend"></div>
+    </section>
+    <section class="card" aria-labelledby="t-rank">
+      <h2 id="t-rank">Classement</h2>
+      <p class="meta">Du plus élevé au plus faible. Les IRIS « activité » (zones portuaires, industrielles) ont peu d’habitants : leurs valeurs sont fragiles ou masquées.</p>
+      <ol class="rank" id="rank"></ol>
+    </section>
+  </div>
+  <section class="card sheet" aria-live="polite">
+    <h2 id="t-sheet"></h2>
+    <p class="meta" id="m-sheet"></p>
+    <div class="grid" id="sheet"></div>
+  </section>
+  <p class="note">Sources : INSEE, recensement de la population 2023 (logements et ménages, par IRIS) ; INSEE, Filosofi 2021 (revenus disponibles par IRIS, masqués quand trop peu de ménages) ; ADEME, DPE des logements existants 2021–2026 rattachés aux parcelles. Un IRIS compte environ 2 000 habitants.</p>
+  </div>
+</div>
