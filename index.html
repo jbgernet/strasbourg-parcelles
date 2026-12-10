@@ -190,7 +190,6 @@ svg{width:100%;height:auto;display:block}
       <div class="chips" id="pchips"></div>
       <select id="psel" aria-label="Carte à afficher"></select>
       <label class="toggle"><input type="checkbox" id="streets" checked> Noms des rues</label>
-      <label class="toggle"><input type="checkbox" id="calm"> Seulement les parcelles avec un côté calme (moins de 50 dB le jour et la nuit côté calme)</label>
     </div>
     <div class="main">
       <section class="card" aria-labelledby="t-pmap">
@@ -380,6 +379,7 @@ const ECART=[[0,'#e8e3d6'],[5,'#c9d8c5'],[10,'#94c2a6'],[15,'#5fa38a'],[20,'#2f7
 const ORI=['N','NE','E','SE','S','SO','O','NO'];
 const ORIC=['#4a6fa5','#6aa0c7','#e6c35c','#f0a04b','#e0603c','#c9485b','#8f5aa8','#5b5f9e'];
 const ORIL=['nord','nord-est','est','sud-est','sud','sud-ouest','ouest','nord-ouest'];
+const degL=m=>m?ORIL.filter((x,k)=>(m>>k)&1).join(', '):'';
 const EMP=[[0,'#e8f1e4'],[40,'#c4dcc0'],[60,'#9cc3a7'],[75,'#6c9c8c'],[90,'#3f6f6a']];
 const LIB=[[0,'#f1ece0'],[15,'#d8e6c2'],[40,'#a9d08e'],[80,'#6fb36a'],[150,'#2f8a4c']];
 const FAC=[[0,'#efe9f3'],[5,'#d2c4e2'],[7,'#a993cc'],[10,'#7d64ad'],[15,'#4e3a87']];
@@ -414,7 +414,7 @@ const PL=[
  {id:'et',grp:'Urbanisme',n:'Étages',d:'Nombre d’étages du plus haut bâtiment de la parcelle — BD TOPO (IGN)',v:o=>g(o,'etg'),col:v=>ncls(v,ETG),leg:()=>[[ETG[0][1],'1'],[ETG[1][1],'2'],[ETG[2][1],'3'],[ETG[3][1],'4–5'],[ETG[4][1],'6–8'],[ETG[5][1],'9 et plus']]},
 {id:'ht',grp:'Urbanisme',n:'Hauteur',d:'Hauteur du plus haut bâtiment de la parcelle, en mètres — BD TOPO (IGN)',v:o=>g(o,'haut'),col:v=>ncls(v,HT),leg:()=>numLegend(HT,'m')},
  {id:'an',grp:'Urbanisme',n:'Année de construction',d:'Année du plus ancien bâtiment de la parcelle — BD TOPO (IGN), indicative',v:o=>g(o,'annee'),col:v=>ncls(v,YR),leg:()=>YR.map(([t,c],i)=>[c,YRL[i]])},
- {id:'oj',grp:'Urbanisme',n:'Orientation du jardin',d:'Direction de l’espace non bâti (jardin, cour) vu depuis le bâti',v:o=>g(o,'jard'),col:v=>v===null?null:ORIC[v],leg:()=>ORI.map((x,i)=>[ORIC[i],ORIL[i]])},
+ {id:'of',grp:'Urbanisme',n:'Orientation de la façade principale',d:'Direction vers laquelle regarde la façade principale du bâtiment : côté rue si elle donne sur la rue, sinon sa plus longue façade dégagée',v:o=>g(o,'fpo'),col:v=>v===null||v===undefined?null:ORIC[v],leg:()=>ORI.map((x,i)=>[ORIC[i],ORIL[i]])},
  {id:'em',grp:'Urbanisme',n:'Emprise bâtie',d:'Part de la parcelle couverte par des bâtiments',v:o=>g(o,'emp'),col:v=>ncls(v,EMP),leg:()=>numLegend(EMP,'%')},
  {id:'li',grp:'Urbanisme',n:'Espace non bâti',d:'Surface de la parcelle sans bâtiment (jardin, cour, allée)',v:o=>g(o,'libre'),col:v=>ncls(v,LIB),leg:()=>numLegend(LIB,'m²')},
  {id:'fa',grp:'Urbanisme',n:'Largeur sur rue',d:'Longueur de limite de la parcelle donnant sur l’espace public (rue, place, quai)',v:o=>g(o,'fac'),col:v=>v?ncls(v,FAC):'#f4f1ea',leg:()=>[['#f4f1ea','pas d’accès direct'],...numLegend(FAC,'m').slice(1)]},
@@ -447,7 +447,7 @@ function initParcels(){
   const ps=document.getElementById('psel');let og=null,lg0=null;PL.forEach(L=>{if(L.grp!==lg0){lg0=L.grp;og=document.createElement('optgroup');og.label=L.grp;ps.appendChild(og);}const o=document.createElement('option');o.value=L.id;o.textContent=L.n;og.appendChild(o);});ps.onchange=()=>{pk=ps.value;pRender();};
   const gt=document.getElementById('pgroups');[...new Set(PL.map(L=>L.grp))].forEach(G=>{const b=document.createElement('button');b.className='gtab';b.textContent=G;b.dataset.g=G;
     b.onclick=()=>{openG=G;const L=PL.find(L=>L.grp===G&&L.id===lastIn[G])||PL.find(L=>L.grp===G);pk=L.id;pRender();};gt.appendChild(b);});
-  document.getElementById('calm').onchange=e=>{calmOnly=e.target.checked;draw();};document.getElementById('streets').onchange=()=>draw();
+document.getElementById('streets').onchange=()=>draw();
   Promise.all([fetch('parcelles_geo.json').then(r=>r.json()),fetch('parcelles.json').then(r=>r.json())]).then(([G,A])=>{
     M=A.meta;M.cols.forEach((c,i)=>I[c]=i);
     PD=A.rows.map((p,i)=>{let a=1e9,b=1e9,c=-1e9,e=-1e9,sx=0,sy=0,n=0;
@@ -580,7 +580,7 @@ function zstats(os){
   const col=k=>os.map(o=>g(o,k));
   const surf=sum(col('surf')),bati=sum(col('bati'));
   const dpe=[0,0,0,0,0,0,0];col('dpe').forEach(a=>{if(a)a.forEach((v,i)=>dpe[i]+=v);});const nd=dpe.reduce((x,y)=>x+y,0);
-  const ori={};col('jard').forEach(v=>{if(v!==null)ori[v]=(ori[v]||0)+1;});
+  const ori={};col('fpo').forEach(v=>{if(v!==null&&v!==undefined)ori[v]=(ori[v]||0)+1;});
   const iris={};col('iris').forEach(v=>{if(v!==null)iris[v]=(iris[v]||0)+1;});
   return {n:os.length,surf,bati,emp:surf?100*bati/surf:null,log:sum(col('log')),
     nd,dfg:nd?100*(dpe[5]+dpe[6])/nd:null,dab:nd?100*(dpe[0]+dpe[1])/nd:null,dpe,
@@ -611,7 +611,7 @@ function zoneCard(os){
   ${row('Espace non bâti médian',f0(Z.libreMed)+' m²',f0(S.libreMed)+' m²')}
   ${row('Parcelles d’angle',f0(Z.angle),f0(S.angle))}</div>`;
   const oriTot=Object.values(Z.ori).reduce((x,y)=>x+y,0);
-  if(oriTot){h+=`<p class="meta">Orientation des jardins (${oriTot} parcelles)</p><div class="bars">${ORI.map((o,i)=>Z.ori[i]?`<i title="${ORIL[i]} : ${Z.ori[i]}" style="width:${100*Z.ori[i]/oriTot}%;background:${ORIC[i]}"></i>`:'').join('')}</div><p class="meta">${ORI.map((o,i)=>Z.ori[i]?`${ORIL[i]} ${Math.round(100*Z.ori[i]/oriTot)} %`:'').filter(Boolean).join(' · ')}</p>`;}
+  if(oriTot){h+=`<p class="meta">Orientation des façades principales (${oriTot} parcelles)</p><div class="bars">${ORI.map((o,i)=>Z.ori[i]?`<i title="${ORIL[i]} : ${Z.ori[i]}" style="width:${100*Z.ori[i]/oriTot}%;background:${ORIC[i]}"></i>`:'').join('')}</div><p class="meta">${ORI.map((o,i)=>Z.ori[i]?`${ORIL[i]} ${Math.round(100*Z.ori[i]/oriTot)} %`:'').filter(Boolean).join(' · ')}</p>`;}
   h+=`<h3>DPE des logements (2021–2026)</h3><div class="zgrid">${head}
   ${row('DPE enregistrés',f0(Z.nd),f0(S.nd))}
   ${row('Classés F ou G',pc_(Z.dfg),pc_(S.dfg))}
@@ -664,8 +664,8 @@ function card(o){document.getElementById('zsel').disabled=false;
   h+=`<h3>Bruit le jour (24 h)</h3><div class="kv"><span>Côté rue</span><span>${pill(g(o,'jmax'),NOISE)}${who(g(o,'jmax'),53)}</span><span>Côté calme</span><span>${pill(g(o,'jmin'),NOISE)}</span><span>dont route (max)</span><span>${band(g(o,'rl'))}</span><span>dont fer et tram (max)</span><span>${band(g(o,'fl'))}</span></div>`;
   h+=`<h3>Bruit la nuit (22 h–6 h)</h3><div class="kv"><span>Côté rue</span><span>${pill(g(o,'nmax'),NOISE)}${who(g(o,'nmax'),50)}</span><span>Côté calme</span><span>${pill(g(o,'nmin'),NOISE)}</span></div>`;
   h+=`<p class="meta">${isCalm(o)?'Cette parcelle a un côté calme (moins de 50 dB), de jour comme de nuit.':'Pas de côté sous 50 dB jour et nuit selon le modèle.'}</p>`;
-  const fr=g(o,'front'),jd=g(o,'jard');
-  h+=`<h3>Parcelle</h3><div class="kv"><span>Surface (cadastre)</span><span>${fmt0.format(g(o,'surf'))} m²</span><span>Surface bâtie au sol</span><span>${fmt0.format(g(o,'bati'))} m² (${g(o,'emp')??'—'} %)</span><span>Espace non bâti</span><span>${fmt0.format(g(o,'libre'))} m²</span><span>Largeur sur rue</span><span>${g(o,'fac')?fmt.format(g(o,'fac'))+' m':'pas d’accès direct repéré'}</span><span>Façade sur rue tournée vers</span><span>${fr===null?'—':ORIL[fr]}</span><span>Jardin ou cour tourné vers</span><span>${jd===null?'pas d’espace libre significatif':ORIL[jd]}</span><span>Parcelle d’angle</span><span>${g(o,'angle')?'oui':'non'}</span></div>`;
+  const fr=g(o,'fpo'),jd=g(o,'jard'),fdg=degL(g(o,'fdeg'));
+  h+=`<h3>Parcelle</h3><div class="kv"><span>Surface (cadastre)</span><span>${fmt0.format(g(o,'surf'))} m²</span><span>Surface bâtie au sol</span><span>${fmt0.format(g(o,'bati'))} m² (${g(o,'emp')??'—'} %)</span><span>Espace non bâti</span><span>${fmt0.format(g(o,'libre'))} m²</span><span>Largeur sur rue</span><span>${g(o,'fac')?fmt.format(g(o,'fac'))+' m':'pas d’accès direct repéré'}</span><span>Façade principale tournée vers</span><span>${fr===null||fr===undefined?'—':ORIL[fr]}</span><span>Façades dégagées (sans mitoyen)</span><span>${fdg||'—'}</span><span>Jardin ou cour tourné vers</span><span>${jd===null?'pas d’espace libre significatif':ORIL[jd]}</span><span>Parcelle d’angle</span><span>${g(o,'angle')?'oui':'non'}</span></div>`;
   const z=g(o,'inon'),n=g(o,'nappe');
   h+=`<h3>Risques</h3><div class="kv"><span>Inondation (PPRI)</span><span>${z?`zone ${INON[z][0]} (${g(o,'inonp')} %)`:'hors zone'}</span><span>Remontée de nappe</span><span>${n?`zone ${NAP[n][0]} (${g(o,'nappep')} %)`:'hors zone'}</span></div>`;
   if(z)h+=`<p class="meta">Inondation : ${INON[z][1]}.</p>`;if(n)h+=`<p class="meta">Nappe : ${NAP[n][1]}.</p>`;
@@ -744,7 +744,8 @@ function cmpRows(){
    ['Emprise bâtie',o=>g(o,'emp'),null,v=>v1(v,'%')],
    ['Espace non bâti',o=>g(o,'libre'),'max',v=>v1(v,'m²')],
    ['Largeur sur rue',o=>g(o,'fac'),null,v=>v1(v,'m')],
-   ['Façade sur rue',o=>g(o,'front'),null,v=>v===null?'—':ORIL[v]],
+   ['Façade principale vers',o=>g(o,'fpo'),null,v=>v===null||v===undefined?'—':ORIL[v]],
+   ['Façades dégagées',o=>g(o,'fdeg'),null,v=>degL(v)||'—'],
    ['Jardin / cour vers',o=>g(o,'jard'),null,v=>v===null?'—':ORIL[v]],
    ['Parcelle d’angle',o=>g(o,'angle'),null,v=>v===null?'—':(v?'oui':'non')],
    ['Risques et urbanisme'],
