@@ -100,14 +100,14 @@ pb,bb,cnt=A['pb']; Bp=A['Bprops']
 best={}
 for p_,b_,c_ in zip(pb,bb,cnt):
     if c_>best.get(b_,(0,0))[0]: best[b_]=(c_,p_)
-agg=collections.defaultdict(lambda: dict(lg=0,lgk=0,nb=0,et=None,h=None,big=(0,None),yr=None))
+agg=collections.defaultdict(lambda: dict(lg=0,lgk=0,nb=0,et=None,h=None,big=(0,None,None),yr=None))
 for b_,(c_,p_) in best.items():
     pr=Bp[b_-1]; g=agg[p_-1]
     if pr['usage_1']!='Annexe' or c_>=20: g['nb']+=1
     if pr['nombre_de_logements'] is not None: g['lg']+=pr['nombre_de_logements']; g['lgk']=1
     if pr['nombre_d_etages']: g['et']=max(g['et'] or 0,pr['nombre_d_etages'])
     if pr['hauteur']: g['h']=max(g['h'] or 0,pr['hauteur'])
-    if c_>g['big'][0]: g['big']=(c_,pr['usage_1'])
+    if c_>g['big'][0]: g['big']=(c_,pr['usage_1'],b_-1)
     d=pr['date_d_apparition']
     if d and c_>=20:
         y=int(str(d)[:4]); g['yr']=y if g['yr'] is None else min(g['yr'],y)
@@ -118,6 +118,40 @@ put('haut',[round(agg[i]['h'],1) if i in agg and agg[i]['h'] else None for i in 
 put('usage',[agg[i]['big'][1] if i in agg else None for i in range(P)])
 put('annee',[agg[i]['yr'] if i in agg else None for i in range(P)])
 print('buildings ok', time.time()-t)
+# ---------- façades du bâtiment principal
+BM=np.load('work/out/BM.npy', mmap_mode='r')
+Bf=json.load(open('work/raw/batiments.geojson'))['features']; Bf=[b for b in Bf if b['properties']['etat_de_l_objet'] in ('En service','En construction')]
+assert len(Bf)==len(Bp)
+FX=[];FY=[];FNX=[];FNY=[];FP=[]
+for i,g in agg.items():
+    bi=g['big'][2]
+    if bi is None or g['big'][0]<15: continue
+    for poly in polys_of(Bf[bi]['geometry']):
+        for r in poly:
+            d=np.diff(r,axis=0); ln=np.hypot(d[:,0],d[:,1]); k=ln>0.3
+            a=r[:-1][k]; d=d[k]; ln=ln[k]
+            if not len(ln): continue
+            n=np.maximum(1,np.round(ln).astype(int)); idx=np.repeat(np.arange(len(n)),n)
+            f=(np.arange(idx.size)-(np.cumsum(n)-n)[idx]+0.5)/n[idx]
+            ux=d[idx,0]/ln[idx]; uy=d[idx,1]/ln[idx]
+            FX.append(a[idx,0]+d[idx,0]*f+1.2*uy); FY.append(a[idx,1]+d[idx,1]*f-1.2*ux)
+            FNX.append(uy*(ln[idx]/n[idx])); FNY.append(-ux*(ln[idx]/n[idx])); FP.append(np.full(idx.size,i))
+FX,FY,FNX,FNY,FP=[np.concatenate(a) for a in (FX,FY,FNX,FNY,FP)]
+c_=np.floor(FX-x0).astype(int); r_=np.floor(FY-y0).astype(int); ok=(c_>=0)&(c_<W)&(r_>=0)&(r_<H)
+free=np.zeros(len(FX),bool); free[ok]=BM[r_[ok],c_[ok]]==0
+fl=np.hypot(FNX,FNY); fb=((np.degrees(np.arctan2(FNX,FNY))+360+22.5)//45).astype(int)%8
+HF=np.zeros((P,8)); np.add.at(HF,(FP[free],fb[free]),fl[free])
+sv=np.c_[fnx,fny]; sn=np.hypot(sv[:,0],sv[:,1]); 
+dot=(FNX*sv[FP,0]+FNY*sv[FP,1])/np.maximum(fl*sn[FP],1e-9)
+mainm=free&(dot>0.5)&(fac[FP]>=2)
+HM=np.zeros((P,8)); np.add.at(HM,(FP[mainm],fb[mainm]),fl[mainm])
+fpo=[];fmask=[]
+for i in range(P):
+    h=HM[i] if HM[i].max()>=3 else HF[i]
+    fpo.append(int(h.argmax()) if h.max()>=3 else None)
+    fmask.append(sum(1<<k for k in range(8) if HF[i][k]>=4) or None)
+put('fpo',fpo); put('fdeg',fmask)
+print('facades ok', sum(v is not None for v in fpo), time.time()-t)
 # ---------- PPRI, PLU, MH, SIS, IRIS
 IPD=['01','02','03','04','05','06','07']; RN=['21','22','23','24']
 IPDR={'04':1,'05':1,'02':2,'06':3,'03':4,'01':5,'07':6}; RNR={'24':1,'23':2,'22':3,'21':4}

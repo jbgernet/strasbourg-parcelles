@@ -42,13 +42,14 @@ def addpairs(name, l, f, nf):
     f=np.rint(f).astype(np.int64); m=(l>0)&(f>0)&(f<=nf)
     if m.any():
         k,c=np.unique(l[m].astype(np.int64)*(nf+1)+f[m], return_counts=True); pairs[name].append((k,c))
+BMg=np.zeros((H,W),dtype=np.uint8)
 for R0,R1,C0,C1 in G.tiles():
     l = np.asarray(L[R0:R1,C0:C1]); lf=l.ravel()
     if not lf.any(): continue
     xs,ys=G.cell_xy(R0,R1,C0,C1); XX=np.broadcast_to(xs-x0,(R1-R0,C1-C0)).ravel(); YY=np.broadcast_to((ys-y0)[:,None],(R1-R0,C1-C0)).ravel()
     bc_=lambda w: np.bincount(lf, weights=w, minlength=P+1)
     cells+=bc_(None); sx+=bc_(XX); sy+=bc_(YY)
-    b=G.raster(EB,R0,R1,C0,C1).ravel(); bm=(np.rint(b)>0)
+    b=G.raster(EB,R0,R1,C0,C1).ravel(); bm=(np.rint(b)>0); BMg[R0:R1,C0:C1]=bm.reshape(R1-R0,C1-C0)
     bc+=bc_(bm.astype(float)); bx+=bc_(XX*bm); by+=bc_(YY*bm)
     addpairs('b', lf, b, len(B))
     v={}
@@ -74,5 +75,5 @@ out=dict(cells=cells,sx=sx,sy=sy,bc=bc,bx=bx,by=by,NOI=NOI,CI=CI,CR=CR,MH=MH,AB=
   Bprops=[b['properties'] for b in B], plu=[x['properties'] for x in plu], iris=[x['properties'] for x in iris], sis=sis)
 # building centroids (for unassigned)
 out['Bcent']=np.array([np.vstack([r for p in polys_of(b['geometry']) for r in p[:1]]).mean(0) if b['geometry'] else [np.nan,np.nan] for b in B])
-pickle.dump(out, open('work/out/layers.pkl','wb'))
+pickle.dump(out, open('work/out/layers.pkl','wb')); np.save('work/out/BM.npy', BMg)
 print('done', time.time()-t)

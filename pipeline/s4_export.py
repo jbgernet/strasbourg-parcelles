@@ -216,7 +216,7 @@ for c in used:
     CAR.append([round(ind_), round(cf(r,'ind_snv')/ind_) if ind_ else None, pc(cf(r,'men_prop'),men), pc(cf(r,'log_soc'),lg), pc(cf(r,'men_pauv'),men),
       pc(cf(r,'ind_0_3')+cf(r,'ind_4_5')+cf(r,'ind_6_10'),ind_), pc(cf(r,'men_1ind'),men), pc(cf(r,'men_fmp'),men), pc(cf(r,'ind_65_79')+cf(r,'ind_80p'),ind_), int(r['i_est_200'] or 0)])
 # ---------- rows
-COLS=['id','voie','jmin','jmax','nmin','nmax','rl','fl','rn','fn','surf','bati','libre','emp','fac','front','jard','angle','log','nbat','etg','haut','usage','annee',
+COLS=['id','voie','fpo','fdeg','jmin','jmax','nmin','nmax','rl','fl','rn','fn','surf','bati','libre','emp','fac','front','jard','angle','log','nbat','etg','haut','usage','annee',
       'dpe','dpeyr','inon','inonp','nappe','nappep','plu','mh','mhn','sis','casias','casd','cas50','cyd','cyt','vpd','vp150','iris','car','nadr']
 USE=sorted(set(r['usage'] for r in ROW if r['usage']))
 rows=[]; MHN={}; ORI=['N','NE','E','SE','S','SO','O','NO']
