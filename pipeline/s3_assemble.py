@@ -84,8 +84,6 @@ if _os.path.exists(U+'troncons.geojson'):
         road2=(nadr<=1)&(bc<0.03*np.maximum(cells,1))&(lax>=20)&(cells<=60*np.maximum(lax,1))&(cells<=25000)&((cells<=8000)|(elg>=25))
         print('voirie par axes',road2.sum(),'dont nouvelles',(road2&~road).sum())
         road=road|road2
-print('road parcels',road.sum())
-put('voie',[int(v) for v in road])
 # frontage: sample outward points
 SX=[];SY=[];NX=[];NY=[];PI=[]
 for i,P_ in enumerate(polys):
@@ -99,6 +97,19 @@ for i,P_ in enumerate(polys):
             px=a[idx,0]+d[idx,0]*f; py=a[idx,1]+d[idx,1]*f
             SX.append(px+1.5*uy); SY.append(py-1.5*ux); NX.append(uy*(ln[idx]/n[idx])); NY.append(-ux*(ln[idx]/n[idx])); PI.append(np.full(idx.size,i))
 SX,SY,NX,NY,PI=[np.concatenate(a) for a in (SX,SY,NX,NY,PI)]
+# rues découpées en petites parcelles (vieille ville : rue des Malteurs…) et trottoirs en lanières :
+# parcelle sans bâti ni adresse, petite et traversée par un axe, ou étroite et bordée de voirie, rattachée de proche en proche
+lab_out=lab_at(SX,SY); cntP=np.maximum(np.bincount(PI,minlength=P),1)
+def frac_road(r): return np.bincount(PI,weights=np.r_[True,r][lab_out],minlength=P)/cntP
+free0=(nadr==0)&(bc<0.03*np.maximum(cells,1)); free=free0&(cells<=400)
+lax_=lax if 'lax' in dir() else np.zeros(P)
+r_=road.copy(); r_|=free&(lax_>=3)&(frac_road(r_)>0)
+for _ in range(4):
+    fr=frac_road(r_)
+    r_|=(free&((width<4)|(lax_>=3))&(fr>=0.5))|(free0&(width<2.5)&(cells<=1500)&(fr>=0.2))
+print('voirie morcelée',(r_&~road).sum()); road=r_
+print('road parcels',road.sum())
+put('voie',[int(v) for v in road])
 lab=lab_at(SX,SY); roadx=np.r_[True,road]; street=roadx[lab]&~road[PI]
 seglen=np.hypot(NX,NY)
 fac=np.bincount(PI[street],weights=seglen[street],minlength=P)
