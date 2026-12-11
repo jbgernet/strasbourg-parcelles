@@ -80,7 +80,8 @@ if _os.path.exists(U+'troncons.geojson'):
         TX=np.concatenate(TX); TY=np.concatenate(TY); tl=lab_at(TX,TY)
         lax=np.bincount(tl[tl>0]-1,minlength=P).astype(float)   # mètres de chaussée dans la parcelle
         elg=per**2/np.maximum(cells,1)
-        road2=(nadr<=1)&(bc<0.2*np.maximum(cells,1))&(lax>=20)&(cells<=60*np.maximum(lax,1))&(cells<=25000)&((cells<=8000)|(elg>=25))
+        # bâti limité à 3 % : au-delà, ce sont des résidences ou équipements traversés par une voie interne
+        road2=(nadr<=1)&(bc<0.03*np.maximum(cells,1))&(lax>=20)&(cells<=60*np.maximum(lax,1))&(cells<=25000)&((cells<=8000)|(elg>=25))
         print('voirie par axes',road2.sum(),'dont nouvelles',(road2&~road).sum())
         road=road|road2
 print('road parcels',road.sum())
