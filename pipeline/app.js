@@ -238,7 +238,7 @@ function paint(c,s,tx,ty,W,H){
   const fine=s>0.5*dpr,lod=s<0.3;
   c.fillStyle=css('--road');c.fillRect(0,0,W,H);
   const buckets=new Map();
-  for(const o of PD){if(lod&&o.road)continue;const b=o.bb;if(b[2]*s+tx<0||b[0]*s+tx>W||b[3]*s+ty<0||b[1]*s+ty>H)continue;
+  for(const o of PD){if(o.road)continue;const b=o.bb;if(b[2]*s+tx<0||b[0]*s+tx>W||b[3]*s+ty<0||b[1]*s+ty>H)continue;
     const dim=!o.road&&((calmOnly&&!isCalm(o))||(zoneSet&&!zoneSet.has(o)));const key=dim?o.col+'|d':o.col;
     let arr=buckets.get(key);if(!arr){arr=[];buckets.set(key,arr);}arr.push(o);}
   c.lineJoin='round';c.strokeStyle=css('--surface');c.lineWidth=Math.max(.3*dpr,Math.min(1.2*dpr,s*0.12));
@@ -377,7 +377,7 @@ function zoneCard(os){
 function dpeBar(a){const n=a.reduce((x,y)=>x+y,0);if(!n)return '';return `<div class="dpebar" role="img" aria-label="Répartition des DPE : ${a.map((v,i)=>LET[i]+' '+v).join(', ')}">${a.map((v,i)=>v?`<i style="width:${100*v/n}%;background:${DPEC[i]}" title="${LET[i]} : ${v}">${100*v/n>=6?LET[i]:''}</i>`:'').join('')}</div><p class="meta">${a.map((v,i)=>v?`${LET[i]} : ${v}`:'').filter(Boolean).join(' · ')}</p>`;}
 function hit(cx,cy){
   const {s,tx,ty}=view;const X=(cx-tx)/s,Y=(cy-ty)/s;
-  for(const o of PD){const b=o.bb;if(X<b[0]||X>b[2]||Y<b[1]||Y>b[3])continue;
+  for(const o of PD){if(o.road)continue;const b=o.bb;if(X<b[0]||X>b[2]||Y<b[1]||Y>b[3])continue;
     let ins=false;for(const r of o.R){for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){const xi=r[i],yi=r[i+1],xj=r[j],yj=r[j+1];if((yi>Y)!==(yj>Y)&&X<(xj-xi)*(Y-yi)/(yj-yi)+xi)ins=!ins;}}
     if(ins)return o;}
   return null;

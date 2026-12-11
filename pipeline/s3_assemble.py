@@ -120,7 +120,7 @@ csz=np.bincount(comp,weights=nar.astype(float),minlength=P)
 r_|=nar&(clen[comp]>=60)&(csz[comp]>=2)
 for _ in range(6):
     fr=frac_road(r_)
-    r_|=(free&((((width<4)|(lax_>=3))&(fr>=0.4))|(fr>=0.7)))|(free0&(width<2.5)&(cells<=1500)&(fr>=0.2))
+    r_|=(free&((((width<4)|(lax_>=3))&(fr>=0.4))|(fr>=0.7)))|(free0&(width<2.5)&(cells<=1500)&(fr>=0.2))|(free0&(width<4)&(cells<=1500)&(fr>=0.35))|(free0&(cells<=800)&(fr>=0.5))
 print('voirie morcelée',(r_&~road).sum()); road=r_
 print('road parcels',road.sum())
 put('voie',[int(v) for v in road])
