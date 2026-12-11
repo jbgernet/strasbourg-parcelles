@@ -62,6 +62,27 @@ nadr=np.array([nad.get(u,0) for u in ids])
 per=np.array([sum(np.hypot(*np.diff(r,axis=0).T).sum() for p in Pp for r in p) for Pp in polys])
 width=2*cells/np.maximum(per,1)
 road=(nadr==0)&(bc<0.2*np.maximum(cells,1))&(width<25)&(per>=60)&((per**2/np.maximum(cells,1)>=40)|(per>=150))
+# axes de rue (BD TOPO) : une parcelle sans bâti ni adresse traversée par beaucoup de chaussée est de la voirie
+import os as _os
+if _os.path.exists(U+'troncons.geojson'):
+    EXC={'Sentier','Escalier','Chemin','Piste cyclable','Bac ou liaison maritime'}
+    TX=[];TY=[]
+    for f in json.load(open(U+'troncons.geojson')).get('features',[]):
+        g=f.get('geometry')
+        if not g or (f['properties'].get('nature') in EXC): continue
+        for c in (g['coordinates'] if g['type']=='MultiLineString' else [g['coordinates']]):
+            a=np.array(c)[:,:2]
+            if len(a)<2: continue
+            x,y=proj(a[:,0],a[:,1]); d=np.hypot(np.diff(x),np.diff(y)); n=np.maximum(1,np.round(d).astype(int))
+            for k in range(len(d)):
+                s_=(np.arange(n[k])+0.5)/n[k]; TX.append(x[k]+(x[k+1]-x[k])*s_); TY.append(y[k]+(y[k+1]-y[k])*s_)
+    if TX:
+        TX=np.concatenate(TX); TY=np.concatenate(TY); tl=lab_at(TX,TY)
+        lax=np.bincount(tl[tl>0]-1,minlength=P).astype(float)   # mètres de chaussée dans la parcelle
+        elg=per**2/np.maximum(cells,1)
+        road2=(nadr<=1)&(bc<0.2*np.maximum(cells,1))&(lax>=20)&(cells<=60*np.maximum(lax,1))&(cells<=25000)&((cells<=8000)|(elg>=25))
+        print('voirie par axes',road2.sum(),'dont nouvelles',(road2&~road).sum())
+        road=road|road2
 print('road parcels',road.sum())
 put('voie',[int(v) for v in road])
 # frontage: sample outward points
