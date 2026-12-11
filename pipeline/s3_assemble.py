@@ -101,12 +101,26 @@ SX,SY,NX,NY,PI=[np.concatenate(a) for a in (SX,SY,NX,NY,PI)]
 # parcelle sans bâti ni adresse, petite et traversée par un axe, ou étroite et bordée de voirie, rattachée de proche en proche
 lab_out=lab_at(SX,SY); cntP=np.maximum(np.bincount(PI,minlength=P),1)
 def frac_road(r): return np.bincount(PI,weights=np.r_[True,r][lab_out],minlength=P)/cntP
-free0=(nadr==0)&(bc<0.03*np.maximum(cells,1)); free=free0&(cells<=400)
+free0=(nadr==0)&(bc<np.maximum(0.03*cells,10)); free=free0&(cells<=400)   # 10 m² : débord du bâti voisin au tramage
 lax_=lax if 'lax' in dir() else np.zeros(P)
-r_=road.copy(); r_|=free&(lax_>=3)&(frac_road(r_)>0)
-for _ in range(4):
+r_=road.copy(); r_|=free&(lax_>=3)
+# chaînes de lanières (ruelles, trottoirs découpés) : parcelles étroites libres reliées bout à bout sur 30 m ou plus
+nar=free0&(width<3)&(cells<=1500)&~r_
+m_=lab_out>0; ea=PI[m_]; eb=lab_out[m_]-1; k_=nar[ea]&nar[eb]
+par=np.arange(P)
+def _fd(x):
+    while par[x]!=x: par[x]=par[par[x]]; x=par[x]
+    return x
+for u,v in zip(ea[k_],eb[k_]):
+    ru,rv=_fd(u),_fd(v)
+    if ru!=rv: par[ru]=rv
+comp=np.array([_fd(x) for x in range(P)])
+clen=np.bincount(comp,weights=np.where(nar,cells/np.maximum(width,0.5),0),minlength=P)
+csz=np.bincount(comp,weights=nar.astype(float),minlength=P)
+r_|=nar&(clen[comp]>=60)&(csz[comp]>=2)
+for _ in range(6):
     fr=frac_road(r_)
-    r_|=(free&((width<4)|(lax_>=3))&(fr>=0.5))|(free0&(width<2.5)&(cells<=1500)&(fr>=0.2))
+    r_|=(free&((((width<4)|(lax_>=3))&(fr>=0.4))|(fr>=0.7)))|(free0&(width<2.5)&(cells<=1500)&(fr>=0.2))
 print('voirie morcelée',(r_&~road).sum()); road=r_
 print('road parcels',road.sum())
 put('voie',[int(v) for v in road])
